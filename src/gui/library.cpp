@@ -35,7 +35,7 @@ LibraryPanel::LibraryPanel(QWidget* parent) : QWidget(parent) {
     tree_->setToolTip(tr("<p>Double-click a recording to open it. Select samples or recordings and press Compare. "
                          "★ marks a control sample, ◆ a glass (evaporation) reference.</p>"));
     auto* add = new QPushButton(tr("Add…"));
-    add->setToolTip(tr("Add recordings to the project (their capture .json files fill in sample and liquid)"));
+    add->setToolTip(tr("Add recordings to the project (the .json file saved with each recording fills in sample and liquid)"));
     auto* editB = new QPushButton(tr("Edit…"));
     auto* cmp = new QPushButton(tr("Compare"));
     cmp->setObjectName(QStringLiteral("compare"));

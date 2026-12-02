@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
     if (a[0] == QLatin1String("record")) {   // record from a camera
         if (a.size() < 2 || a[1].startsWith(QLatin1String("--"))) {
             out(QStringLiteral("LibreDropCLI record OUT.mkv [--camera /dev/videoN|sim:FILE] [--size 640x480] [--fps F] [--seconds S]\n"
-                               "  [--exposure 39 (x100 us, Ossila's settings)] [--sample NAME --side S --direction D --liquid L --volume UL --note TEXT]"));
+                               "  [--exposure 39 (x100 us; 39 = 3.9 ms for the goniometer)] [--sample NAME --side S --direction D --liquid L --volume UL --note TEXT]"));
             return 1;
         }
         QString id = arg(a, "--camera");
