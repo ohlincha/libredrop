@@ -124,8 +124,7 @@ void MainWindow::buildUi() {
     file->addAction(tr("Export &plot (PNG)…"), this, &MainWindow::exportPlot);
     expTable->setShortcut(QKeySequence::Save);
     file->addAction(tr("Save &compact copy…"), this, &MainWindow::saveCompact)
-        ->setToolTip(tr("<p>Copy of the recording with only the band around the drops, in grey, as JPEG frames: typically "
-                        "5–15× smaller, opens without ffmpeg, gives the same results.</p>"));
+        ->setToolTip(tr("Save a smaller copy with only the band around the drops, in grey."));
     file->addAction(tr("Compare &samples…"), this, [this] { openCompare({}); });
     QMenu* proj = menuBar()->addMenu(tr("&Project"));
     proj->addAction(tr("&New project…"), this, &MainWindow::newProject);
@@ -140,8 +139,7 @@ void MainWindow::buildUi() {
     proj->addAction(tr("&Calibration…"), this, [this] {
         if (!library_->hasProject()) {   // no project: the scale comes from the needle (Measurement)
             QMessageBox::information(this, tr("Calibration"),
-                                     tr("The scale is set from the needle: enter its outer diameter under Measurement "
-                                        "(needle Ø); LibreDrop measures the needle in each recording."));
+                                     tr("Enter the needle's outer diameter under Measurement (needle Ø) to set the scale."));
             return;
         }
         auto needle = [this]() -> double {   // the needle's width in the frame at the slider (above the surface)
@@ -176,15 +174,15 @@ void MainWindow::buildUi() {
             "<p><b>1. Set up</b> (once per camera mode): the scale, and the liquid (Measurement ▸ Liquid).</p>"
             "<p><b>2. Glass first</b> (once per liquid and day): record a drop of the liquid on a clean glass slide for "
             "as long as you will record on the separators. Open it, analyse, then Soaking tab ▸ <i>Use as glass "
-            "reference</i>. This is the evaporation correction; it is kept for that liquid.</p>"
+            "reference</i>: the evaporation correction for that liquid.</p>"
             "<p>Record with <i>File ▸ Measure with the camera…</i> (Ctrl+M): fill in sample and liquid, press Record as the "
-            "drop touches, Stop when it has settled or soaked in; the recording is filed in the project and analysed.</p>"
+            "drop touches, Stop when it has settled or soaked in.</p>"
             "<p><b>3. Separators</b>: record each sample (3 drops or more; both sides and both directions, MD and CD, if "
             "they may differ). 640×480 at 120 fps for liquids that soak in within a second or two.</p>"
             "<p><b>4. Read</b> the Soaking tab: the angle at fixed times after contact (set the times under "
             "Measurement), the sorptivity (uptake per contact area, mm/√s) and when the drop was absorbed. "
             "Untick drops that are not usable (dust, a drop dragged by the needle). Export the table for each sample.</p>"
-            "<p>The sorptivity is proportional to the scale: compare samples measured at the same scale.</p>"));
+            "<p>Compare sorptivities only between samples measured at the same scale.</p>"));
     });
     help->addSeparator();
     help->addAction(tr("&About LibreDrop"), this, [this] {
@@ -230,7 +228,7 @@ void MainWindow::buildUi() {
     scale_->setDecimals(2);
     scale_->setSuffix(tr(" px/mm"));
     scale_->setSpecialValueText(tr("unknown (px)"));
-    scale_->setToolTip(tr("Image scale. Set from the calibration sphere for each camera mode; 0 gives results in pixels."));
+    scale_->setToolTip(tr("Image scale; 0: results in pixels."));
     liquid_ = new QComboBox;
     for (const Liquid& l : kLiquids) liquid_->addItem(tr(l.name));
     liquid_->addItem(tr("Custom"));
@@ -247,7 +245,7 @@ void MainWindow::buildUi() {
     step_->setRange(1, 1000);
     step_->setPrefix(tr("1 in "));
     step_->setSpecialValueText(tr("all"));
-    step_->setToolTip(tr("Measure every n-th frame (1: all). Larger steps are faster on long videos."));
+    step_->setToolTip(tr("Measure every n-th frame (1: all)."));
     soakTimes_ = new QLineEdit(QStringLiteral("0.1, 1, 10"));
     soakTimes_->setToolTip(tr("Times after contact (s) at which the angle is reported in the Soaking tab"));
     evaporation_ = new QDoubleSpinBox;
@@ -255,8 +253,7 @@ void MainWindow::buildUi() {
     evaporation_->setDecimals(4);
     evaporation_->setSingleStep(0.001);
     evaporation_->setSuffix(tr(" µL/s"));
-    evaporation_->setToolTip(tr("<p>Volume lost by evaporation, measured with the same liquid on a non-absorbing surface "
-                                "(glass): added back before the sorptivity is fitted.</p>"));
+    evaporation_->setToolTip(tr("Evaporation rate of the liquid, added back before the sorptivity fit."));
     analyseButton_ = new QPushButton(tr("Analyse"));
     analyseButton_->setObjectName(QStringLiteral("analyse"));
     analyseButton_->setEnabled(false);
@@ -271,9 +268,7 @@ void MainWindow::buildUi() {
     needle_->setSuffix(tr(" mm"));
     needle_->setSpecialValueText(tr("not used"));
     needle_->setValue(needleDiameterMm());
-    needle_->setToolTip(tr("<p>The needle's outer diameter (measured once with a micrometer). "
-                           "LibreDrop measures the needle's width in each recording and sets the scale from it. "
-                           "0: not used, enter the scale by hand.</p>"));
+    needle_->setToolTip(tr("Needle outer diameter; sets the scale from the needle in each recording. 0: enter the scale by hand."));
     auto* scaleRow = new QHBoxLayout;
     scaleRow->addWidget(scale_, 1);
     scaleRow->addWidget(new QLabel(tr("needle Ø")));
@@ -352,8 +347,7 @@ void MainWindow::buildUi() {
     soakHint_->setTextFormat(Qt::RichText);
     glassRef_ = new QPushButton(tr("Use as glass reference"));
     glassRef_->setObjectName(QStringLiteral("glassRef"));
-    glassRef_->setToolTip(tr("<p>Take the volume loss of the drops in this recording (a non-absorbing surface such as "
-                             "glass, same liquid) as the evaporation rate for this liquid.</p>"));
+    glassRef_->setToolTip(tr("Use this recording's volume loss as the evaporation rate for this liquid."));
     connect(glassRef_, &QPushButton::clicked, this, &MainWindow::useAsGlassReference);
     auto* soakPage = new QWidget;
     auto* sp = new QVBoxLayout(soakPage);
@@ -520,8 +514,7 @@ void MainWindow::openCompare(const QStringList& files, const QStringList& sample
             };
             cs.describe = [this] {
                 if (library_->hasProject())
-                    return tr("Project <b>%1</b>: liquid, scale and evaporation correction come from the library for each "
-                              "recording (the glass reference of the same day, else the latest before it).")
+                    return tr("Project <b>%1</b>: liquid, scale and evaporation correction as stored for each recording.")
                         .arg(library_->project().name.toHtmlEscaped());
                 return tr("Liquid: <b>%1</b> · evaporation correction: %2 · scale: as set for each camera mode")
                     .arg(liquid_->currentText().toHtmlEscaped(),
@@ -651,7 +644,7 @@ void MainWindow::newProject() {
         return;
     }
     openProject(dir);
-    statusBar()->showMessage(tr("Project made in %1. Add recordings with Project ▸ Add recordings… or the Add button.").arg(dir), 10000);
+    statusBar()->showMessage(tr("Project created in %1.").arg(dir), 10000);
 }
 
 ld::Recording* MainWindow::currentRecording() {
@@ -707,8 +700,7 @@ void MainWindow::conditionsRead() {
                                                  r.error.isEmpty() ? QStringLiteral("%1 °C%2").arg(r.temperature, 0, 'f', 2)
                                                                          .arg(std::isfinite(r.humidity) ? QStringLiteral(", %1 %RH").arg(r.humidity, 0, 'f', 1) : QString())
                                                                    : r.error.toHtmlEscaped());
-    conditions_->setToolTip(tr("<p>Room conditions from USB thermometers (names and offsets from USB Thermo Logger). "
-                               "Logged into the open project every minute and noted with each recording.</p>") + tip.join(QStringLiteral("<br>")));
+    conditions_->setToolTip(tr("<p>Room conditions from USB thermometers, saved with the project and each recording.</p>") + tip.join(QStringLiteral("<br>")));
     if (std::isfinite(room.temperature))
         conditions_->setText(QStringLiteral("🌡 %1 °C%2 ").arg(room.temperature, 0, 'f', 1)
                                  .arg(std::isfinite(room.humidity) ? QStringLiteral(" · %1 %RH").arg(room.humidity, 0, 'f', 0) : QString()));
@@ -749,12 +741,11 @@ void MainWindow::updateSoakHint() {
     const QString liquid = liquid_->currentText();
     QString t;
     if (evaporation_->value() <= 0) {
-        t = tr("<b>No evaporation correction for %1 yet.</b> Do this first: record a drop of the same liquid on a "
-               "non-absorbing surface (a clean glass slide), open and analyse it, then press <i>Use as glass "
-               "reference</i>. Or enter a known rate under Measurement ▸ Soaking. Until then the sorptivity includes "
-               "evaporation.").arg(liquid.toHtmlEscaped());
+        t = tr("<b>No evaporation correction for %1.</b> Record a drop of it on clean glass, analyse it and press "
+               "<i>Use as glass reference</i>, or enter a rate under Measurement ▸ Soaking. Without it the "
+               "sorptivity includes evaporation.").arg(liquid.toHtmlEscaped());
     } else {
-        t = tr("Evaporation correction for %1: <b>%2 µL/s</b>%3. Change the liquid to use its own value.")
+        t = tr("Evaporation correction for %1: <b>%2 µL/s</b>%3.")
                 .arg(liquid.toHtmlEscaped()).arg(evaporation_->value(), 0, 'f', 4)
                 .arg(evaporationSource_.isEmpty() ? QString() : tr(" (%1)").arg(evaporationSource_.toHtmlEscaped()));
     }
@@ -772,7 +763,7 @@ void MainWindow::updateSoakHint() {
                       (std::isfinite(rec->humidity) && std::isfinite(e.humidity) && std::abs(rec->humidity - e.humidity) > 10));
             t += tr("<br>Conditions: this recording %1; glass reference %2.%3")
                      .arg(cond(rec->temperature, rec->humidity), cond(e.temperature, e.humidity),
-                          differ ? tr(" <b>They differ: the evaporation correction may not fit; measure glass again.</b>") : QString());
+                          differ ? tr(" <b>They differ: measure the glass reference again.</b>") : QString());
         }
     }
     soakHint_->setText(t);
@@ -785,7 +776,7 @@ void MainWindow::updateSoakHint() {
 void MainWindow::useAsGlassReference() {
     if (!haveResult_ || isImage_) return;
     if (!(scale_->value() > 0)) {
-        QMessageBox::information(this, tr("Glass reference"), tr("Set the scale first: the evaporation rate is a volume per second."));
+        QMessageBox::information(this, tr("Glass reference"), tr("Set the scale first."));
         return;
     }
     const ld::SeriesSet set = ld::seriesOf(result_, resultUnits_);
@@ -806,8 +797,7 @@ void MainWindow::useAsGlassReference() {
     const double e = rates[rates.size() / 2];
     if (absorbed || e <= 0) {
         QMessageBox::warning(this, tr("Glass reference"),
-                             absorbed ? tr("A drop disappeared during this recording: this does not look like a non-absorbing "
-                                           "surface. The value was not used.")
+                             absorbed ? tr("A drop was absorbed in this recording. The value was not used.")
                                       : tr("The drops did not lose volume (%1 µL/s). The value was not used.").arg(-e, 0, 'g', 3));
         return;
     }
@@ -1039,8 +1029,8 @@ void MainWindow::updateTable() {
     table_->setColumnCount(int(head.size()));
     table_->setHeaderLabels(head);
     const int c0 = isImage_ ? 1 : 3;   // first value column
-    table_->headerItem()->setToolTip(c0, tr("Young–Laplace fit of the whole outline: the contact angle to use"));
-    table_->headerItem()->setToolTip(c0 + 1, tr("Tangent at the left contact point (a check: should be close to Angle)"));
+    table_->headerItem()->setToolTip(c0, tr("Contact angle from the Young–Laplace fit of the whole outline"));
+    table_->headerItem()->setToolTip(c0 + 1, tr("Tangent at the left contact point"));
     table_->headerItem()->setToolTip(c0 + 2, tr("Tangent at the right contact point"));
     if (!isImage_) table_->headerItem()->setToolTip(1, tr("Time the drop touched the surface"));
     for (const ld::DropSeries& d : set.drops) {
@@ -1096,8 +1086,7 @@ void MainWindow::updateTable() {
         soakTable_->setColumnCount(int(sh.size()));
         soakTable_->setHeaderLabels(sh);
         const int cs = 1 + int(so.times.size());
-        soakTable_->headerItem()->setToolTip(cs, tr("<p>Uptake per contact area: absorbed volume = S · area · √t "
-                                                    "(after release, evaporation added back). Glass: should be ≈ 0.</p>"));
+        soakTable_->headerItem()->setToolTip(cs, tr("Uptake per contact area: absorbed volume = S · area · √t (evaporation added back)."));
         soakTable_->headerItem()->setToolTip(cs + 1, tr("How well volume follows S·∫A d√t (1 = exactly)"));
         soakTable_->headerItem()->setToolTip(cs + 2, tr("Time from contact until the drop disappeared; empty: still there at the end"));
         for (const ld::DropSeries& d : set.drops) {
@@ -1331,9 +1320,8 @@ void MainWindow::saveCompact() {
     QDialog dlg(this);
     dlg.setWindowTitle(tr("Save compact copy"));
     auto* form = new QFormLayout(&dlg);
-    auto* intro = new QLabel(tr("Keeps the band around the surface and the drops, in grey, with each frame as a JPEG at "
-                                "the chosen quality and the original frame times. Quality 60–85 gives the same angles "
-                                "and volumes as the original within about 1%."));
+    auto* intro = new QLabel(tr("Saves the band around the surface and the drops, in grey, as JPEG frames. Quality 60–85 "
+                                "keeps angles and volumes within about 1%."));
     intro->setWordWrap(true);
     form->addRow(intro);
     auto* quality = new QSpinBox;

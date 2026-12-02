@@ -32,10 +32,9 @@ LibraryPanel::LibraryPanel(QWidget* parent) : QWidget(parent) {
     tree_->setHeaderLabels({tr("Sample / recording"), tr("Liquid"), tr("Date")});
     tree_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    tree_->setToolTip(tr("<p>Double-click a recording to open it. Select samples or recordings and press Compare. "
-                         "★ marks a control sample, ◆ a glass (evaporation) reference.</p>"));
+    tree_->setToolTip(tr("<p>Double-click a recording to open it. ★ control sample, ◆ glass reference.</p>"));
     auto* add = new QPushButton(tr("Add…"));
-    add->setToolTip(tr("Add recordings to the project (the .json file saved with each recording fills in sample and liquid)"));
+    add->setToolTip(tr("Add recordings to the project."));
     auto* editB = new QPushButton(tr("Edit…"));
     auto* cmp = new QPushButton(tr("Compare"));
     cmp->setObjectName(QStringLiteral("compare"));
@@ -91,8 +90,7 @@ ld::Recording* LibraryPanel::recordingFor(const QString& abs) {
 void LibraryPanel::refresh() {
     tree_->clear();
     if (!project_) {
-        title_->setText(tr("No project open. <b>Project ▸ New project…</b> makes a folder for a study: samples, "
-                           "recordings, liquids and references in one place."));
+        title_->setText(tr("No project open. Create one with <b>Project ▸ New project…</b>"));
         setEnabled(true);
         return;
     }
@@ -149,8 +147,7 @@ void LibraryPanel::addRecordings(const QStringList& paths) {
     bool copy = false;
     if (outside) {
         const auto b = QMessageBox::question(this, tr("Add recordings"),
-                                             tr("Copy the recordings into the project folder (recordings/)? Then the project "
-                                                "holds everything. Otherwise it refers to them where they are."),
+                                             tr("Copy the recordings into the project folder? No: they stay where they are and are linked."),
                                              QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
         if (b == QMessageBox::Cancel) return;
         copy = b == QMessageBox::Yes;

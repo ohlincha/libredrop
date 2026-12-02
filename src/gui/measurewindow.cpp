@@ -208,13 +208,11 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     exposure_->setSingleStep(0.1);
     exposure_->setSuffix(tr(" ms"));
     exposure_->setValue(st.value(QStringLiteral("measure/exposureMs"), 3.9).toDouble());
-    exposureTip_ = (tr("<p>Exposure time. 3.9 ms suits the goniometer with its backlight on. "
-                             "Raise it if the image is dark; it must be shorter than one frame (8 ms at 120 fps).</p>"
-                             "<p>Other camera settings for the goniometer: gain 0, gamma 72, contrast 32, …</p>"));
+    exposureTip_ = (tr("Exposure time (goniometer with backlight: 3.9 ms)."));
     exposure_->setToolTip(exposureTip_);
     live_ = new QCheckBox(tr("Find drops in the live image"));
     live_->setChecked(st.value(QStringLiteral("measure/live2"), false).toBool());
-    live_->setToolTip(tr("Show the surface, the drop outline and the angle while you set up (slows the live view a little)."));
+    live_->setToolTip(tr("Show the surface, drop outline and angle in the live image."));
 
     auto* camBox = new QGroupBox(tr("Camera"));
     auto* camForm = new QFormLayout(camBox);
@@ -226,8 +224,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     camForm->addRow(tr("Camera"), camRow);
     camForm->addRow(tr("Size and rate"), mode_);
     camSettings_ = new QPushButton(tr("Camera settings…"));
-    camSettings_->setToolTip(tr("<p>Opens the camera driver's own settings (exposure, gain, gamma, …). The camera keeps "
-                                "them. For the goniometer: exposure 3.9 ms (−8 on the driver's scale), gain 0, gamma 72, "
+    camSettings_->setToolTip(tr("<p>Open the camera's own settings. Goniometer: exposure −8 (3.9 ms), gain 0, gamma 72, "
                                 "contrast 32, saturation 64, sharpness 0.</p>"));
     camSettings_->hide();
     connect(camSettings_, &QPushButton::clicked, this, &MeasureWindow::openCameraSettings);
@@ -244,8 +241,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     needle_->setSuffix(tr(" mm"));
     needle_->setSpecialValueText(tr("not used"));
     needle_->setValue(needleDiameterMm());
-    needle_->setToolTip(tr("<p>The needle's outer diameter (measured once with a micrometer). "
-                           "The scale is measured from the needle in the live image and stored with each recording.</p>"));
+    needle_->setToolTip(tr("Needle outer diameter; sets the scale from the needle in the image."));
     connect(needle_, &QDoubleSpinBox::valueChanged, this, [this](double mm) {
         setNeedleDiameterMm(mm);
         showScale();
@@ -257,10 +253,10 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     camForm->addRow(live_);
 
     sample_ = editableCombo({});
-    sample_->setToolTip(tr("Sample name, e.g. kraft-A. Recordings are filed under it in the project."));
+    sample_->setToolTip(tr("Sample name, e.g. kraft-A."));
     side_ = editableCombo({QString(), QStringLiteral("front"), QStringLiteral("back")});
     direction_ = editableCombo({QString(), QStringLiteral("MD"), QStringLiteral("CD")});
-    direction_->setToolTip(tr("Machine direction (MD) or cross direction (CD) of a paper or film, if it matters"));
+    direction_->setToolTip(tr("Machine direction (MD) or cross direction (CD) of a paper or film"));
     liquid_ = editableCombo(ctx_.liquids);
     volume_ = new QDoubleSpinBox;
     volume_->setRange(0, 100);
@@ -307,8 +303,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     auto* recBox = new QGroupBox(tr("Recording"));
     auto* rForm = new QFormLayout(recBox);
     name_ = new QLineEdit;
-    name_->setToolTip(tr("<p>The recording's file name. Left empty it is made from liquid, sample, side and direction; "
-                         "the date and time are always added, so names never clash.</p>"));
+    name_->setToolTip(tr("<p>File name; if empty, made from liquid, sample, side and direction. Date and time are added.</p>"));
     nameShown_ = new QLabel;
     nameShown_->setToolTip(tr("The date and time are those when Record is pressed."));
     nameShown_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -342,7 +337,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     status_->setWordWrap(true);
     auto* help = new QLabel(tr("<p><b>How to measure</b><br>1. Backlight on, lens cap off; sample on the stage.<br>"
                                "2. Fill in the sample and liquid.<br>3. Bring the drop down; press <b>Record</b> as it "
-                               "touches. The video starts %1 s earlier, so the touch is in it even if you press late."
+                               "touches (the video includes the %1 s before)."
                                "<br>4. Press <b>Stop</b> when the drop has settled or soaked in.</p>")
                                 .arg(kPreSeconds));
     help->setWordWrap(true);
@@ -493,8 +488,8 @@ void MeasureWindow::cameraChosen() {
     }
     const bool settable = !pending_->controls().empty();
     exposure_->setEnabled(settable);
-    exposure_->setToolTip(settable ? exposureTip_ : tr("This camera's exposure cannot be set from LibreDrop%1.")
-                                                         .arg(pending_->settingsDialogArgs().isEmpty() ? QString() : tr(": use Camera settings…")));
+    exposure_->setToolTip(settable ? exposureTip_ : pending_->settingsDialogArgs().isEmpty() ? tr("This camera's exposure cannot be set.")
+                                                         : tr("Set the exposure in Camera settings…"));
     camSettings_->setVisible(!pending_->settingsDialogArgs().isEmpty());
     for (const ld::CameraMode& m : pending_->modes())
         mode_->addItem(tr("%1 × %2 at %3 fps").arg(m.w).arg(m.h).arg(m.fps, 0, 'f', m.fps == std::round(m.fps) ? 0 : 1),
@@ -625,7 +620,7 @@ void MeasureWindow::previewDone() {
         readout_->setText(lines.join(QStringLiteral("<br>")));
         if (!recording_) {
             QString warn;
-            if (p.mean < 15) warn = tr("The image is black: is the backlight on and the lens cap off? Otherwise raise the exposure.");
+            if (p.mean < 15) warn = tr("The image is black: turn the backlight on, remove the lens cap or raise the exposure.");
             else if (p.mean > 245) warn = tr("The image is white: lower the exposure.");
             const double frameMs = thread_ && thread_->mode().fps > 0 ? 1000 / thread_->mode().fps : 1e9;
             if (warn.isEmpty() && exposure_->value() > frameMs)
