@@ -56,8 +56,7 @@ CompareDialog::CompareDialog(CompareSettings settings, QWidget* parent) : QDialo
     tree_ = new QTreeWidget;
     tree_->setRootIsDecorated(true);
     tree_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    tree_->setToolTip(tr("<p>Double-click a sample name to change it: recordings with the same name are one sample. "
-                         "Untick drops that are not usable.</p>"));
+    tree_->setToolTip(tr("<p>Double-click a sample name to rename it (same name: same sample). Untick drops to leave them out.</p>"));
     summary_ = new QTreeWidget;
     summary_->setRootIsDecorated(false);
     summary_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);

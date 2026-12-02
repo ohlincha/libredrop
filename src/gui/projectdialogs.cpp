@@ -66,9 +66,7 @@ struct TableDialog {
 
 bool editLiquids(QWidget* parent, ld::Project& p) {
     TableDialog td(parent, QObject::tr("Liquids"),
-                   QObject::tr("<p>The project's liquid data. Density and surface tension are used for the drop shape "
-                               "(Bond number) and the pendant drop; viscosity and the dispersive/polar parts for later "
-                               "analyses. Keep a source for every value; mark doubtful ones.</p>"),
+                   QObject::tr("<p>Liquid properties for this project, with a source for each value.</p>"),
                    {QObject::tr("Name"), QObject::tr("ρ (kg/m³)"), QObject::tr("γ (mN/m)"), QObject::tr("η (mPa·s)"),
                     QObject::tr("γ dispersive"), QObject::tr("γ polar"), QObject::tr("T (°C)"), QObject::tr("Source")});
     for (const ld::LiquidData& l : p.liquids) {
@@ -97,10 +95,9 @@ bool editLiquids(QWidget* parent, ld::Project& p) {
 
 bool editCalibrations(QWidget* parent, ld::Project& p, int frameWidth, double scale, std::function<double()> measureNeedlePx) {
     TableDialog td(parent, QObject::tr("Calibration"),
-                   QObject::tr("<p>Image scale per camera mode (frame width). Recordings use the newest entry for their "
-                               "width. Volume, base width, sorptivity and surface tension depend on it; angles do not. "
-                               "<i>From the needle</i>: enter the needle's outer diameter (measured with a caliper or "
-                               "micrometer) and the needle is measured in the open recording.</p>"),
+                   QObject::tr("<p>Image scale per camera mode (frame width); the newest entry for a width is used. "
+                               "Angles do not depend on it. <i>From the needle</i>: enter the needle's outer diameter "
+                               "to set the scale from the open recording.</p>"),
                    {QObject::tr("Frame width (px)"), QObject::tr("Scale (px/mm)"), QObject::tr("Needle (mm)"),
                     QObject::tr("Date"), QObject::tr("Method")});
     for (const ld::Calibration& c : p.calibrations) {
@@ -111,7 +108,7 @@ bool editCalibrations(QWidget* parent, ld::Project& p, int frameWidth, double sc
     }
     auto* fromScale = new QPushButton(QObject::tr("Add current scale"));
     fromScale->setEnabled(frameWidth > 0 && scale > 0);
-    fromScale->setToolTip(QObject::tr("The scale now set in the main window, for the open recording's camera mode"));
+    fromScale->setToolTip(QObject::tr("Add the scale set in the main window for this camera mode."));
     QObject::connect(fromScale, &QPushButton::clicked, td.t, [&] {
         const int r = td.t->rowCount();
         td.t->insertRow(r);
@@ -124,8 +121,8 @@ bool editCalibrations(QWidget* parent, ld::Project& p, int frameWidth, double sc
         const double px = measureNeedlePx();
         if (!std::isfinite(px)) {
             QMessageBox::information(&td.d, QObject::tr("Calibration"),
-                                     QObject::tr("The needle could not be measured in this frame: open a recording, move to a "
-                                                 "frame where the needle comes down from the top edge, and try again."));
+                                     QObject::tr("The needle could not be measured. Go to a frame where the needle enters from the "
+                                                 "top edge and try again."));
             return;
         }
         bool ok = false;
