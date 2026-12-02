@@ -199,7 +199,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     view_->setAutoZoom(false);   // the whole frame, steady; wheel/drag to look closer, double-click for all of it
 
     camera_ = new QComboBox;
-    auto* refresh = new QPushButton(tr("Look again"));
+    auto* refresh = new QPushButton(tr("Search again"));
     refresh->setToolTip(tr("List the cameras again (after plugging one in)"));
     mode_ = new QComboBox;
     exposure_ = new QDoubleSpinBox;
@@ -208,9 +208,9 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     exposure_->setSingleStep(0.1);
     exposure_->setSuffix(tr(" ms"));
     exposure_->setValue(st.value(QStringLiteral("measure/exposureMs"), 3.9).toDouble());
-    exposureTip_ = (tr("<p>Exposure time. 3.9 ms is Ossila's setting for the goniometer with its backlight on. "
+    exposureTip_ = (tr("<p>Exposure time. 3.9 ms suits the goniometer with its backlight on. "
                              "Raise it if the image is dark; it must be shorter than one frame (8 ms at 120 fps).</p>"
-                             "<p>The other camera settings are Ossila's (gain 0, gamma 72, contrast 32, …).</p>"));
+                             "<p>Other camera settings for the goniometer: gain 0, gamma 72, contrast 32, …</p>"));
     exposure_->setToolTip(exposureTip_);
     live_ = new QCheckBox(tr("Find drops in the live image"));
     live_->setChecked(st.value(QStringLiteral("measure/live2"), false).toBool());
@@ -244,7 +244,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     needle_->setSuffix(tr(" mm"));
     needle_->setSpecialValueText(tr("not used"));
     needle_->setValue(needleDiameterMm());
-    needle_->setToolTip(tr("<p>The needle's outer diameter (measured once with a micrometer; the lab's needle: 0.4745 mm). "
+    needle_->setToolTip(tr("<p>The needle's outer diameter (measured once with a micrometer). "
                            "The scale is measured from the needle in the live image and stored with each recording.</p>"));
     connect(needle_, &QDoubleSpinBox::valueChanged, this, [this](double mm) {
         setNeedleDiameterMm(mm);
@@ -269,7 +269,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     volume_->setSpecialValueText(tr("not noted"));
     control_ = new QCheckBox(tr("Control or reference sample (glass, PTFE, …)"));
     note_ = new QLineEdit;
-    note_->setPlaceholderText(tr("anything worth keeping with the recording"));
+    note_->setPlaceholderText(tr("notes kept with the recording"));
     side_->setCurrentText(st.value(QStringLiteral("measure/side")).toString());
     direction_->setCurrentText(st.value(QStringLiteral("measure/direction")).toString());
     liquid_->setCurrentText(st.value(QStringLiteral("measure/liquid"), ctx_.liquids.value(0)).toString());
@@ -288,7 +288,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     maxSeconds_ = new QSpinBox;
     maxSeconds_->setRange(0, 3600);
     maxSeconds_->setSuffix(tr(" s"));
-    maxSeconds_->setSpecialValueText(tr("when I press Stop"));
+    maxSeconds_->setSpecialValueText(tr("until Stop"));
     maxSeconds_->setValue(st.value(QStringLiteral("measure/maxSeconds"), 0).toInt());
     folder_ = new QLabel;
     folder_->setTextInteractionFlags(Qt::TextSelectableByMouse);

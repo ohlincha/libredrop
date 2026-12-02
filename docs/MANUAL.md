@@ -21,13 +21,13 @@ Download the installer for your computer from the releases page:
 Everything, including recording from the camera, works on all three. ffmpeg comes along: the Windows installer
 and the macOS app contain it, and on Linux apt installs it with LibreDrop. Differences:
 
-- **Linux**: LibreDrop sets the camera itself (Ossila's settings, and the *Exposure* field).
+- **Linux**: LibreDrop sets the camera itself (the goniometer settings, and the *Exposure* field).
 - **Windows**: the camera keeps its own settings. *Camera settings…* (next to Exposure) opens the camera
   driver's settings window; set exposure 3.9 ms (shown as −8 there), gain 0, gamma 72, contrast 32, saturation 64,
-  sharpness 0 once and the camera keeps them. If Ossila's software was used last, they are already set.
+  sharpness 0 once and the camera keeps them.
 - **macOS**: the first time, macOS asks whether LibreDrop may use the camera: allow it (System Settings ▸
   Privacy & Security ▸ Camera if you said no). The camera's settings cannot be changed from LibreDrop; it uses
-  what it has (as Ossila's software or the camera left them).
+  what it has (as the camera or another program left them).
 
 ## 2. First start and the main window
 
@@ -55,9 +55,9 @@ Open **File ▸ Measure with the camera…** (Ctrl+M), or press **Measure…** i
 
 ![The settings in the Measure window (here with the simulator as camera)](manual-measure.png)
 
-1. **Camera.** Choose the goniometer camera in the *Camera* list (press *Look again* if you plugged it in after
+1. **Camera.** Choose the goniometer camera in the *Camera* list (press *Search again* if you plugged it in after
    opening the window). *Size and rate*: 640 × 480 (the camera says 120 fps; it delivers about 99) for liquids that soak in within a second or two,
-   otherwise the larger size. The goniometer camera gets Ossila's settings; exposure 3.9 ms is right with the
+   otherwise the larger size. The goniometer camera gets the goniometer settings; exposure 3.9 ms is right with the
    backlight on. If the image is too dark, raise the *Exposure*; the window warns about a black or white image.
 2. **Scale.** Enter the needle's **outer diameter** under *Needle Ø* (once; the lab's needle is **0.4745 mm**).
    LibreDrop measures the needle's width in the live image whenever it comes down from the top edge and shows
@@ -269,7 +269,7 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 | Problem | What to do |
 |---|---|
 | The live image is **black** | Backlight on? Lens cap off? Otherwise raise the exposure. A **white** image: lower it. |
-| **No camera found** | Plug the camera in and press *Look again*. Windows and macOS: is another program (Ossila's software, a video call) using the camera? macOS: allow LibreDrop in System Settings ▸ Privacy & Security ▸ Camera. |
+| **No camera found** | Plug the camera in and press *Search again*. Windows and macOS: is another program (another camera program, a video call) using the camera? macOS: allow LibreDrop in System Settings ▸ Privacy & Security ▸ Camera. |
 | The camera runs slower than its rate | The exposure is longer than one frame: shorten it. The real frame times are recorded, so results are not affected. |
 | **"no drop on a surface"** / **"surface not found"** | The surface must be visible as a straight edge across the image (or, on glass, the drop's reflection). Check backlight and focus; mount the sample flat with a straight edge. |
 | Angle looks wrong | Step to the frame and look: does the outline follow the drop, is the dashed line on the surface? Read the checks below the table. Untick drops that are not real. |

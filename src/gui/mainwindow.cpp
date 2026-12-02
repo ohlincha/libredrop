@@ -191,7 +191,9 @@ void MainWindow::buildUi() {
         QMessageBox::about(this, tr("About LibreDrop"),
                            tr("<b>LibreDrop %1</b><p>Contact angle and drop shape from backlit side views: the surface "
                               "and every drop are found automatically, in single images and through whole videos.</p>"
-                              "<p>Open source (MIT): github.com/ohlincha/libredrop</p>")
+                              "<p>C. André Ohlin, Umeå University</p>"
+                              "<p>Open source (MIT): github.com/ohlincha/libredrop</p>"
+                              "<p>Tested with: Ossila contact angle goniometer (water on glass and tape).</p>")
                                .arg(QStringLiteral(LIBREDROP_VERSION)));
     });
 
@@ -269,7 +271,7 @@ void MainWindow::buildUi() {
     needle_->setSuffix(tr(" mm"));
     needle_->setSpecialValueText(tr("not used"));
     needle_->setValue(needleDiameterMm());
-    needle_->setToolTip(tr("<p>The needle's outer diameter (measured once with a micrometer; the lab's needle: 0.4745 mm). "
+    needle_->setToolTip(tr("<p>The needle's outer diameter (measured once with a micrometer). "
                            "LibreDrop measures the needle's width in each recording and sets the scale from it. "
                            "0: not used, enter the scale by hand.</p>"));
     auto* scaleRow = new QHBoxLayout;
