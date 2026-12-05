@@ -127,3 +127,5 @@ Build: C++17, Qt 6 (Core, Gui, Widgets, Concurrent), Eigen 3.4+, CMake 3.21+.
     cmake -S . -B build && cmake --build build && ctest --test-dir build
 
 MIT licence.
+
+Not affiliated with or endorsed by any instrument manufacturer; product names are used only to state compatibility.
