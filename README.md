@@ -117,6 +117,21 @@ before contact (only reliable for large drops and a verified scale).
 Planned: live camera and recording in the program, camera control, surface tension in the program, surface free
 energy for non-absorbing samples.
 
+## Install
+
+On Debian 13 and Ubuntu 24.04 the simplest way is the APT repository, which also brings updates with
+`sudo apt upgrade`:
+
+```
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL https://ohlincha.github.io/apt/ohlincha.gpg -o /etc/apt/keyrings/ohlincha.gpg
+echo "deb [signed-by=/etc/apt/keyrings/ohlincha.gpg] https://ohlincha.github.io/apt trixie main" \
+  | sudo tee /etc/apt/sources.list.d/ohlincha.list
+sudo apt update && sudo apt install libredrop
+```
+
+On Ubuntu 24.04 write `noble` instead of `trixie`.
+
 Install: Debian 13 / Ubuntu 24.04 `.deb`, Windows installer, macOS `.dmg` (Intel and Apple Silicon) from the
 releases page. ffmpeg comes with it (a dependency of the .deb; inside the Windows installer and the macOS app:
 LGPL build from BtbN/FFmpeg-Builds on Windows, static builds from ffmpeg.martin-riedl.de on macOS, each with its
