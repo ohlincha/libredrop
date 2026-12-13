@@ -142,4 +142,5 @@ private:                 // widen the side panel so every table column shows
     bool frameBusy_ = false;
     int pendingFrame_ = -1;
     QPointer<QDialog> manual_;
+    QPointer<QDialog> methods_;                    // Help ▸ Methods and references
 };
