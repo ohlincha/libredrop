@@ -60,13 +60,15 @@ protected:
 
 }  // namespace
 
-ManualWindow::ManualWindow(QWidget* parent) : QDialog(parent) {
-    setWindowTitle(tr("LibreDrop manual"));
+ManualWindow::ManualWindow(QWidget* parent, const QString& doc, const QString& title) : QDialog(parent) {
+    setWindowTitle(title);
+    setObjectName(QStringLiteral("help-") + doc);
     setAttribute(Qt::WA_DeleteOnClose);
     auto* browser = new ManualBrowser;
     browser->setOpenExternalLinks(true);
     browser->document()->setDocumentMargin(16);
-    browser->setSource(QUrl(QStringLiteral("qrc:/docs/MANUAL.md")), QTextDocument::MarkdownResource);
+    browser->setObjectName(QStringLiteral("helpText"));
+    browser->setSource(QUrl(QStringLiteral("qrc:/docs/") + doc), QTextDocument::MarkdownResource);
     browser->fitImages();
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(0, 0, 0, 0);

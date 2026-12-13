@@ -168,6 +168,12 @@ void MainWindow::buildUi() {
     file->addAction(tr("&Quit"), QKeySequence::Quit, this, &QWidget::close);
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(tr("&Manual"), QKeySequence::HelpContents, this, &MainWindow::openManual);
+    help->addAction(tr("Methods and &references"), this, [this] {
+        if (!methods_) methods_ = new ManualWindow(this, QStringLiteral("METHODS.md"), tr("Methods and references"));
+        methods_->show();
+        methods_->raise();
+        methods_->activateWindow();
+    })->setObjectName(QStringLiteral("methodsHelp"));
     help->addAction(tr("Open &example (water on glass)"), this, &MainWindow::openExample);
     help->addAction(tr("&Measuring separators…"), this, [this] {
         QMessageBox::information(this, tr("Measuring separators"), tr(
