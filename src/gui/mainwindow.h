@@ -15,6 +15,7 @@
 #include "core/thermo.h"
 #include "core/report.h"
 #include "core/video.h"
+#include "core/users.h"
 
 class FrameView;
 class PlotWidget;
@@ -143,4 +144,38 @@ private:                 // widen the side panel so every table column shows
     int pendingFrame_ = -1;
     QPointer<QDialog> manual_;
     QPointer<QDialog> methods_;                    // Help ▸ Methods and references
+
+    // users and the usage log (mainwindow_users.cpp; as in LibreIR, LibreUVVis and LibreRaman)
+public:
+    static QString dataRoot();             // LIBREDROP_DATA_ROOT, else Documents/LibreDrop
+    QString userFolder() const;            // <data>/<user>/<today> when someone is signed in, else <data>
+    bool signedIn() const { return signedIn_; }
+    void signIn(const ld::User& user);
+    void signOut(const QString& how);      // "signed out", "auto sign-out"
+private:
+    bool signInOn() const;
+    int autoSignOutMin() const;
+    void applySignInSetting();
+    void updateForUser();
+    void reportProblem();
+    void openUsageLog();
+    bool busyForUsers() const;             // recording or analysing: no sign-out, counts as activity
+    void idleTick();
+    void autoSignOut();
+    void buildUsers(class QMenu* file);    // the sign-in page, user chip, menu entries, idle timer
+    class QStackedWidget* top_ = nullptr;
+    QWidget* login_ = nullptr;             // ld::gui::LoginPage
+    class QToolButton* userChip_ = nullptr;
+    class QMenu* userMenu_ = nullptr;
+    QAction* signInAction_ = nullptr;
+    QAction* usageAction_ = nullptr;
+    QObject* recorder_ = nullptr;          // ld::gui::UsageRecorder
+    ld::User user_;
+    bool signedIn_ = false;
+    bool closing_ = false;
+    bool signOutPending_ = false;
+    QDialog* warn_ = nullptr;              // "Still measuring?" a minute before the auto sign-out
+    QLabel* warnText_ = nullptr;
+    QTimer* idleTimer_ = nullptr;
+    QDateTime lastInput_;
 };

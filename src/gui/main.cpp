@@ -5,6 +5,7 @@
 #include <QTabWidget>
 #include <QIcon>
 #include <QPalette>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QWheelEvent>
 
@@ -48,6 +49,14 @@ int main(int argc, char** argv) {
     // testing: LIBREDROP_SPLASH_PNG=file.png saves the splash artwork and quits
     if (qEnvironmentVariableIsSet("LIBREDROP_SPLASH_PNG"))
         return drawSplash(2.0).save(qEnvironmentVariable("LIBREDROP_SPLASH_PNG")) ? 0 : 1;
+    // screenshots: signed in as Guest with a throw-away data folder, unless LIBREDROP_USER or LIBREDROP_SHOT_SIGNIN
+    // (the sign-in page) is set
+    QTemporaryDir shotData;
+    if (qEnvironmentVariableIsSet("LIBREDROP_SHOT") && !qEnvironmentVariableIsSet("LIBREDROP_USER") &&
+        !qEnvironmentVariableIsSet("LIBREDROP_SHOT_SIGNIN")) {
+        qputenv("LIBREDROP_USER", "Guest");
+        if (!qEnvironmentVariableIsSet("LIBREDROP_DATA_ROOT")) qputenv("LIBREDROP_DATA_ROOT", shotData.path().toUtf8());
+    }
     Splash splash;
     splash.show();
     app.processEvents();

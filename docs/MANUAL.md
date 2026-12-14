@@ -31,6 +31,13 @@ and the macOS app contain it, and on Linux apt installs it with LibreDrop. Diffe
 
 ## 2. First start and the main window
 
+**Who is measuring:** the program starts with the sign-in page. Pick your name and press **Start** (*New user…* the
+first time; *Guest* for a visitor). Without an open project, recordings go to your own folder,
+`Documents/LibreDrop/<your name>/<date>/`. Your name at the bottom right: *My folder*, *Report a problem…* (kept in
+the usage log and shown to the next user) and *Sign out*. After 15 minutes without input you are signed out (never
+while recording or analysing); *File ▸ Sign out when idle* changes the time. *File ▸ Usage log…* lists who used the
+goniometer and when; *File ▸ Ask who is measuring* switches the sign-in off for a single-user computer.
+
 Start **LibreDrop** from the applications menu. To try it without the instrument, choose
 **Help ▸ Open example (water on glass)**: a short recording of a water drop on glass opens and is analysed.
 
