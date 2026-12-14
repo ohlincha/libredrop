@@ -289,9 +289,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     folder_ = new QLabel;
     folder_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     folderButton_ = new QPushButton(tr("Folder…"));
-    chosenDir_ = st.value(QStringLiteral("measure/folder"),
-                          QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("LibreDrop")))
-                     .toString();
+    chosenDir_ = st.value(ctx_.folderKey).toString();   // empty: the default folder
     analyse_ = new QCheckBox(tr("Open and analyse when stopped"));
     analyse_->setChecked(st.value(QStringLiteral("measure/analyse"), true).toBool());
     record_ = new QPushButton(tr("● Record"));
@@ -370,7 +368,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
         if (thread_) thread_->setExposure(std::max(1, int(std::lround(ms * 10))));
     });
     connect(folderButton_, &QPushButton::clicked, this, [this] {
-        const QString d = QFileDialog::getExistingDirectory(this, tr("Save recordings in"), chosenDir_);
+        const QString d = QFileDialog::getExistingDirectory(this, tr("Save recordings in"), outputDir());
         if (!d.isEmpty()) chosenDir_ = d;
         refreshSamples();
     });
@@ -452,7 +450,10 @@ void MeasureWindow::refreshSamples() {
 
 QString MeasureWindow::outputDir() const {
     const QString p = ctx_.recordingsDir ? ctx_.recordingsDir() : QString();
-    return p.isEmpty() ? chosenDir_ : p;
+    if (!p.isEmpty()) return p;
+    if (!chosenDir_.isEmpty()) return chosenDir_;
+    return ctx_.defaultDir ? ctx_.defaultDir()
+                           : QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("LibreDrop"));
 }
 
 void MeasureWindow::listCameras() {
@@ -695,6 +696,7 @@ void MeasureWindow::record() {
 
 void MeasureWindow::recordingStopped(const QString& path, int frames, double seconds, double fps, int dropped, const QString& error) {
     recording_ = false;
+    if (ctx_.logged) ctx_.logged(path, sample_->currentText(), thread_ ? thread_->cameraName() : QString(), frames, seconds, dropped, error);
     for (QWidget* w : std::initializer_list<QWidget*>{camera_, mode_, sample_, side_, direction_, liquid_, volume_, control_, note_, maxSeconds_, folderButton_, name_})
         w->setEnabled(true);
     record_->setText(tr("● Record"));
@@ -746,7 +748,7 @@ void MeasureWindow::saveSettings() const {
     st.setValue(QStringLiteral("measure/liquid"), liquid_->currentText());
     st.setValue(QStringLiteral("measure/volume"), volume_->value());
     st.setValue(QStringLiteral("measure/maxSeconds"), maxSeconds_->value());
-    st.setValue(QStringLiteral("measure/folder"), chosenDir_);
+    st.setValue(ctx_.folderKey, chosenDir_);
     st.setValue(QStringLiteral("measure/analyse"), analyse_->isChecked());
     st.setValue(QStringLiteral("measure/geometry"), saveGeometry());
 }
