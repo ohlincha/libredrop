@@ -162,7 +162,12 @@ private:
     bool busyForUsers() const;             // recording or analysing: no sign-out, counts as activity
     void idleTick();
     void autoSignOut();
-    void buildUsers(class QMenu* file);    // the sign-in page, user chip, menu entries, idle timer
+    void buildUsers(class QMenu* file, QAction* before);   // the sign-in page, user chip, menu entries, idle timer
+    QString projectKey() const;            // the last project, per user
+    void closeMeasureWindow();             // hidden, camera freed (kept: never deleted under a running callback)
+    bool loginShown() const;
+    QAction* autoOutAction_ = nullptr;
+    bool handingOver_ = false;             // a stopped recording is being opened (between recording and analysing)
     class QStackedWidget* top_ = nullptr;
     QWidget* login_ = nullptr;             // ld::gui::LoginPage
     class QToolButton* userChip_ = nullptr;
@@ -177,5 +182,5 @@ private:
     QDialog* warn_ = nullptr;              // "Still measuring?" a minute before the auto sign-out
     QLabel* warnText_ = nullptr;
     QTimer* idleTimer_ = nullptr;
-    QDateTime lastInput_;
+    QElapsedTimer idleClock_, activityClock_;   // since the last input (monotonic)
 };

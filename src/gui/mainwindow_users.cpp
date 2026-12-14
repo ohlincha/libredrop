@@ -4,9 +4,11 @@
 #include "mainwindow.h"
 
 #include "gui/loginpage.h"
+#include "library.h"
 #include "gui/usagerecorder.h"
 #include "gui/usagewindow.h"
 #include "gui/usertheme.h"
+#include "comparedialog.h"
 #include "measurewindow.h"
 
 #include <QActionGroup>
@@ -14,6 +16,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
+#include <QFileInfo>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMenu>
@@ -37,8 +40,18 @@ using ld::gui::UsageWindow;
 static UsageRecorder* rec(QObject* o) { return static_cast<UsageRecorder*>(o); }
 
 QString MainWindow::dataRoot() {
-    if (qEnvironmentVariableIsSet("LIBREDROP_DATA_ROOT")) return qEnvironmentVariable("LIBREDROP_DATA_ROOT");
+    if (const QString r = qEnvironmentVariable("LIBREDROP_DATA_ROOT"); !r.isEmpty()) return r;
     return QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("LibreDrop"));
+}
+
+QString MainWindow::projectKey() const {
+    return signedIn_ ? QStringLiteral("project/") + user_.slug : QStringLiteral("project");
+}
+
+bool MainWindow::loginShown() const { return top_ && login_ && top_->currentWidget() == login_; }
+
+void MainWindow::closeMeasureWindow() {
+    if (measure_ && measure_->isVisible()) measure_->close();   // stops the camera; refreshSamples picks the folder
 }
 
 QString MainWindow::userFolder() const {
@@ -53,10 +66,11 @@ int MainWindow::autoSignOutMin() const {
 }
 
 bool MainWindow::busyForUsers() const {
-    return (measure_ && measure_->isRecording()) || watcher_.isRunning() || compactWatcher_.isRunning();
+    return (measure_ && measure_->isRecording()) || watcher_.isRunning() || compactWatcher_.isRunning() ||
+           (compare_ && compare_->busy()) || handingOver_;
 }
 
-void MainWindow::buildUsers(QMenu* file) {
+void MainWindow::buildUsers(QMenu* file, QAction* before) {
     // the window's content and the sign-in page
     QWidget* main = takeCentralWidget();
     top_ = new QStackedWidget;
@@ -69,9 +83,12 @@ void MainWindow::buildUsers(QMenu* file) {
     connect(login, &LoginPage::signIn, this, &MainWindow::signIn);
 
     // File menu: the usage log and the two settings
-    usageAction_ = file->addAction(tr("&Usage log…"), this, &MainWindow::openUsageLog);
+    usageAction_ = new QAction(tr("&Usage log…"), this);
+    connect(usageAction_, &QAction::triggered, this, &MainWindow::openUsageLog);
+    file->insertAction(before, usageAction_);
     usageAction_->setObjectName(QStringLiteral("usageLog"));
-    signInAction_ = file->addAction(tr("Ask who is measuring"));
+    signInAction_ = new QAction(tr("Ask who is measuring"), this);
+    file->insertAction(before, signInAction_);
     signInAction_->setObjectName(QStringLiteral("signInSetting"));
     signInAction_->setCheckable(true);
     signInAction_->setChecked(signInOn());
@@ -79,14 +96,16 @@ void MainWindow::buildUsers(QMenu* file) {
     connect(signInAction_, &QAction::toggled, this, [this](bool on) {
         if (busyForUsers()) {
             const QSignalBlocker b(signInAction_);
-            signInAction_->setChecked(true);
+            signInAction_->setChecked(!on);
             statusBar()->showMessage(tr("Wait until the recording or analysis has finished."), 8000);
             return;
         }
         QSettings().setValue(QStringLiteral("users/sign_in"), on);
         applySignInSetting();
     });
-    QMenu* autoOut = file->addMenu(tr("Sign out when idle"));
+    auto* autoOut = new QMenu(tr("Sign out when idle"), file);
+    file->insertMenu(before, autoOut);
+    autoOutAction_ = autoOut->menuAction();
     auto* outGroup = new QActionGroup(autoOut);
     for (int min : {0, 15, 30, 60, 120}) {
         QAction* c = autoOut->addAction(min ? tr("After %1 min").arg(min) : tr("Never"));
@@ -112,7 +131,7 @@ void MainWindow::buildUsers(QMenu* file) {
 
     // auto sign-out: any input in the program counts as activity; a minute before, a warning with I'm still here
     qApp->installEventFilter(this);
-    lastInput_ = QDateTime::currentDateTime();
+    idleClock_.restart();
     warn_ = new QDialog(this);
     warn_->setWindowTitle(tr("Still measuring?"));
     {
@@ -123,8 +142,9 @@ void MainWindow::buildUsers(QMenu* file) {
         here->setDefault(true);
         connect(here, &QPushButton::clicked, warn_, &QDialog::accept);
         wv->addWidget(here);
-        connect(warn_, &QDialog::finished, this, [this] { lastInput_ = QDateTime::currentDateTime(); });
+        connect(warn_, &QDialog::finished, this, [this] { idleClock_.restart(); });
     }
+    activityClock_.start();
     idleTimer_ = new QTimer(this);
     connect(idleTimer_, &QTimer::timeout, this, &MainWindow::idleTick);
     idleTimer_->start(1000);
@@ -144,12 +164,14 @@ void MainWindow::buildUsers(QMenu* file) {
 void MainWindow::applySignInSetting() {
     if (signInOn()) {
         if (!signedIn_) {
+            closeMeasureWindow();
+            if (compare_) compare_->close();
             top_->setCurrentWidget(login_);
             static_cast<LoginPage*>(login_)->reload(dataRoot(), tr("Goniometer"));
         }
     } else {
         if (signedIn_) {
-            if (measure_) measure_->close();
+            closeMeasureWindow();
             rec(recorder_)->signOut(QStringLiteral("signed out"));
             signedIn_ = false;
             user_ = ld::User();
@@ -162,23 +184,26 @@ void MainWindow::applySignInSetting() {
 
 void MainWindow::signIn(const ld::User& user) {
     if (signedIn_) signOut(QStringLiteral("signed out"));
-    if (signedIn_) return;
+    if (signedIn_ || busyForUsers()) {
+        if (ld::gui::dialogsEnabled())
+            QMessageBox::information(this, tr("Sign in"), tr("A recording or analysis is running. Sign in when it has finished."));
+        return;
+    }
+    closeMeasureWindow();
     user_ = user;
     signedIn_ = true;
-    if (measure_) {                        // the next Measure window starts in this user's folder
-        measure_->close();
-        measure_->deleteLater();
-        measure_ = nullptr;
-    }
     QString e;
     if (!rec(recorder_)->signIn(dataRoot(), user.name, user.slug, user.group, &e)) {
         if (ld::gui::dialogsEnabled()) QMessageBox::warning(this, tr("Usage log"), e);
         else statusBar()->showMessage(tr("Usage log: %1").arg(e), 10000);
     }
-    lastInput_ = QDateTime::currentDateTime();
+    idleClock_.restart();
     top_->setCurrentIndex(0);
     statusBar()->showMessage(tr("Signed in: %1").arg(user.name), 5000);
     updateForUser();
+    // the user's own last project (none: no project open)
+    const QString last = QSettings().value(projectKey()).toString();
+    if (!last.isEmpty() && QFileInfo::exists(last + QStringLiteral("/project.json"))) openProject(last);
 }
 
 void MainWindow::signOut(const QString& how) {
@@ -193,7 +218,7 @@ void MainWindow::signOut(const QString& how) {
             signOutPending_ = true;
             QTimer::singleShot(200, this, [this, how] {
                 signOutPending_ = false;
-                if (how == QLatin1String("auto sign-out") && lastInput_.secsTo(QDateTime::currentDateTime()) < 5)
+                if (how == QLatin1String("auto sign-out") && idleClock_.elapsed() < 5000)
                     return;                // back at work
                 signOut(how);
             });
@@ -201,10 +226,13 @@ void MainWindow::signOut(const QString& how) {
         return;
     }
     warn_->hide();
-    if (measure_) {                        // the next user starts without the last one's camera window
-        measure_->close();
-        measure_->deleteLater();
-        measure_ = nullptr;
+    closeMeasureWindow();                  // the next user starts without the last one's windows and project
+    if (compare_) compare_->close();
+    if (library_->hasProject()) {
+        library_->setProject(std::nullopt);
+        libraryDock_->hide();
+        libraryDock_->setProperty("hiddenForSignIn", false);
+        setWindowTitle(QStringLiteral("LibreDrop"));
     }
     rec(recorder_)->signOut(how);
     const QString name = user_.name;
@@ -231,6 +259,7 @@ void MainWindow::updateForUser() {
         libraryDock_->show();
     }
     usageAction_->setVisible(on);
+    autoOutAction_->setVisible(on);
     {
         const QSignalBlocker b(signInAction_);
         signInAction_->setChecked(on);
@@ -266,19 +295,18 @@ void MainWindow::openUsageLog() {
 
 void MainWindow::idleTick() {
     if (!signedIn_ || closing_ || signOutPending_) return;
-    const QDateTime now = QDateTime::currentDateTime();
     int limit = autoSignOutMin() * 60;
     if (qEnvironmentVariableIsSet("LIBREDROP_AUTO_SIGNOUT_S")) limit = qEnvironmentVariableIntValue("LIBREDROP_AUTO_SIGNOUT_S");
     const bool busy = busyForUsers();      // recording or analysing: activity
     if (busy) {
-        lastInput_ = now;
+        idleClock_.restart();
         rec(recorder_)->activity();
     }
     if (limit <= 0 || busy) {
         if (warn_->isVisible()) warn_->hide();
         return;
     }
-    const qint64 idle = lastInput_.secsTo(now);
+    const qint64 idle = idleClock_.elapsed() / 1000;
     if (idle >= limit) {
         autoSignOut();
     } else if (idle >= limit - 60) {
