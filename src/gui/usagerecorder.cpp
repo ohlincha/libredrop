@@ -65,17 +65,17 @@ void UsageRecorder::camera(const QString& name) {
 void UsageRecorder::recorded(const QString& path, const QString& sample, int frames, double seconds, int dropped,
                              const QString& error) {
     if (!active()) return;
-    if (!error.isEmpty() && frames <= 0) {
-        onEvent({{"kind", "error"}, {"error", QStringLiteral("Recording failed: ") + error}});
+    if (!error.isEmpty()) {                // nothing saved, or a file that may be incomplete: an error, not a recording
+        QString text = QStringLiteral("Recording failed: ") + error;
+        if (frames > 0)
+            text += QStringLiteral(" (%1, %2 frames; may be incomplete)").arg(QDir::toNativeSeparators(path)).arg(frames);
+        onEvent({{"kind", "error"}, {"error", text}});
         return;
     }
     QJsonObject e{{"kind", "measurement"}, {"name", sample}, {"file", QDir::toNativeSeparators(path)}};
     e["settings"] = QStringLiteral("%1 s, %2 frames").arg(seconds, 0, 'f', 1).arg(frames);
-    QStringList notes;
-    if (dropped > 0) notes << QStringLiteral("%1 frames dropped").arg(dropped);
-    if (!error.isEmpty()) notes << error;
-    if (!notes.isEmpty()) {
-        e["note"] = notes.join(QStringLiteral("; "));
+    if (dropped > 0) {
+        e["note"] = QStringLiteral("%1 frames dropped").arg(dropped);
         e["warning"] = true;
     }
     onEvent(e);

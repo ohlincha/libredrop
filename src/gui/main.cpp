@@ -8,7 +8,9 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QWheelEvent>
+#include <memory>
 
+#include "comparedialog.h"
 #include "frameview.h"
 #include "mainwindow.h"
 #include "splash.h"
@@ -51,11 +53,14 @@ int main(int argc, char** argv) {
         return drawSplash(2.0).save(qEnvironmentVariable("LIBREDROP_SPLASH_PNG")) ? 0 : 1;
     // screenshots: signed in as Guest with a throw-away data folder, unless LIBREDROP_USER or LIBREDROP_SHOT_SIGNIN
     // (the sign-in page) is set
-    QTemporaryDir shotData;
-    if (qEnvironmentVariableIsSet("LIBREDROP_SHOT") && !qEnvironmentVariableIsSet("LIBREDROP_USER") &&
-        !qEnvironmentVariableIsSet("LIBREDROP_SHOT_SIGNIN")) {
-        qputenv("LIBREDROP_USER", "Guest");
-        if (!qEnvironmentVariableIsSet("LIBREDROP_DATA_ROOT")) qputenv("LIBREDROP_DATA_ROOT", shotData.path().toUtf8());
+    std::unique_ptr<QTemporaryDir> shotData;
+    if (!qEnvironmentVariable("LIBREDROP_SHOT").isEmpty()) {
+        if (qEnvironmentVariable("LIBREDROP_DATA_ROOT").isEmpty()) {   // never the real users and usage log
+            shotData = std::make_unique<QTemporaryDir>();
+            qputenv("LIBREDROP_DATA_ROOT", shotData->path().toUtf8());
+        }
+        if (!qEnvironmentVariableIsSet("LIBREDROP_USER") && !qEnvironmentVariableIsSet("LIBREDROP_SHOT_SIGNIN"))
+            qputenv("LIBREDROP_USER", "Guest");
     }
     Splash splash;
     splash.show();
@@ -108,7 +113,7 @@ int main(int argc, char** argv) {
         if (!cmp.isEmpty())
             QTimer::singleShot(300, &w, [&w, cmp] {
                 w.openCompare(cmp.split(QLatin1Char(';'), Qt::SkipEmptyParts));
-                if (auto* d = w.findChild<QDialog*>())
+                if (auto* d = w.findChild<CompareDialog*>())
                     if (auto* b = d->findChild<QAbstractButton*>(QStringLiteral("analyse"))) b->click();
             });
         // LIBREDROP_MEASURE=a,b: open Measure; record from a to b seconds (if given); screenshot that window
@@ -129,7 +134,7 @@ int main(int argc, char** argv) {
         QTimer::singleShot(ms > 0 ? ms : 3000, &w, [&w, shot, tab] {
             if (auto* t = w.findChild<QTabWidget*>()) t->setCurrentIndex(tab);
             QWidget* target = &w;
-            if (auto* d = w.findChild<QDialog*>(); d && d->isVisible()) target = d;
+            if (auto* d = w.findChild<CompareDialog*>(); d && d->isVisible()) target = d;
             if (qEnvironmentVariableIsSet("LIBREDROP_MEASURE") && !qEnvironmentVariableIsSet("LIBREDROP_SHOT_MAIN"))
                 for (QWidget* t : QApplication::topLevelWidgets())
                     if (t->windowTitle().startsWith(QStringLiteral("Measure")) && t->isVisible()) target = t;
