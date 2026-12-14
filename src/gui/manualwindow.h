@@ -10,5 +10,5 @@ class ManualWindow : public QDialog {
 public:
     // doc: the file name in docs/ (MANUAL.md, METHODS.md)
     explicit ManualWindow(QWidget* parent = nullptr, const QString& doc = QStringLiteral("MANUAL.md"),
-                          const QString& title = QStringLiteral("LibreDrop manual"));
+                          const QString& title = {});   // empty: "LibreDrop manual" (translated)
 };

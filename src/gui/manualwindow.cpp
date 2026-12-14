@@ -61,7 +61,7 @@ protected:
 }  // namespace
 
 ManualWindow::ManualWindow(QWidget* parent, const QString& doc, const QString& title) : QDialog(parent) {
-    setWindowTitle(title);
+    setWindowTitle(title.isEmpty() ? tr("LibreDrop manual") : title);
     setObjectName(QStringLiteral("help-") + doc);
     setAttribute(Qt::WA_DeleteOnClose);
     auto* browser = new ManualBrowser;
