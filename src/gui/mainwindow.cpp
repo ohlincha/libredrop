@@ -4,6 +4,7 @@
 #include "library.h"
 #include "manualwindow.h"
 #include "measurewindow.h"
+#include "gui/usagerecorder.h"
 #include "needle.h"
 #include "projectdialogs.h"
 #include "core/pendant.h"
@@ -33,6 +34,7 @@
 #include <QProgressBar>
 #include <QScrollArea>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QDir>
@@ -106,13 +108,20 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         thermoTimer_->start();
         QTimer::singleShot(500, this, &MainWindow::readConditions);
     }
+    {   // users: the File menu's entries go above Quit
+        QMenu* file = menuBar()->actions().first()->menu();
+        QAction* quit = file->actions().last();
+        buildUsers(file, file->insertSeparator(quit));
+    }
     QSettings st;
     restoreGeometry(st.value("window/geometry").toByteArray());
-    const QString last = st.value("project").toString();
-    if (!last.isEmpty() && QFileInfo::exists(last + QStringLiteral("/project.json"))) openProject(last);
+    if (!signInOn()) {   // signed in: the user's own last project (signIn)
+        const QString last = st.value(projectKey()).toString();
+        if (!last.isEmpty() && QFileInfo::exists(last + QStringLiteral("/project.json"))) openProject(last);
+    }
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow() { qApp->removeEventFilter(this); }
 
 void MainWindow::buildUi() {
     QMenu* file = menuBar()->addMenu(tr("&File"));
@@ -594,6 +603,9 @@ void MainWindow::openMeasure() {
         for (int i = 0; i < liquid_->count(); ++i)
             if (liquid_->itemText(i) != tr("Custom")) c.liquids << liquid_->itemText(i);
         c.recorded = [this](const QString& path, bool open) {
+            if (closing_) open = false;                  // quitting: added to the project only
+            handingOver_ = open;                         // no sign-out until its analysis has started
+            const auto done = qScopeGuard([this] { handingOver_ = false; });
             if (library_->hasProject()) {
                 QString err;
                 if (library_->project().addRecording(path, false, nullptr, &err)) library_->save();
@@ -610,6 +622,16 @@ void MainWindow::openMeasure() {
             *t = room_.temperature, *h = room_.humidity;
             *sensor = room_.name.isEmpty() ? room_.model : room_.name;
             return std::isfinite(room_.temperature);
+        };
+        c.defaultDir = [this] { return userFolder(); };
+        c.folderKey = [this] {
+            return signedIn_ ? QStringLiteral("measure/folder/") + user_.slug : QStringLiteral("measure/folder");
+        };
+        c.logged = [this](const QString& path, const QString& sample, const QString& camera, int frames, double seconds,
+                          int dropped, const QString& error) {
+            auto* r = static_cast<ld::gui::UsageRecorder*>(recorder_);
+            r->camera(camera);
+            r->recorded(path, sample, frames, seconds, dropped, error);
         };
         measure_ = new MeasureWindow(std::move(c), this);
         measure_->show();
@@ -632,8 +654,8 @@ bool MainWindow::openProject(const QString& dir) {
         return false;
     }
     library_->setProject(std::move(p));
-    libraryDock_->show();
-    QSettings().setValue("project", dir);
+    if (!loginShown()) libraryDock_->show();
+    QSettings().setValue(projectKey(), dir);
     setWindowTitle(tr("LibreDrop — %1").arg(library_->project().name));
     if (measure_) measure_->refreshSamples();
     return true;
@@ -1157,6 +1179,25 @@ void MainWindow::fitTableWidth() {
 }
 
 bool MainWindow::eventFilter(QObject* o, QEvent* e) {
+    if (e->type() == QEvent::Shortcut && loginShown() && qobject_cast<QAction*>(o))
+        return true;                       // the sign-in page: no menu shortcuts behind it
+    switch (e->type()) {
+    case QEvent::MouseButtonPress:
+    case QEvent::KeyPress:
+    case QEvent::Wheel:
+    case QEvent::MouseMove:
+        if (warn_ && recorder_) {          // any input counts (also in a dialog), and a click or key ends the warning
+            idleClock_.restart();
+            if (activityClock_.elapsed() > 1000) {
+                activityClock_.restart();
+                static_cast<ld::gui::UsageRecorder*>(recorder_)->activity();
+            }
+            if (warn_->isVisible() && e->type() != QEvent::MouseMove) warn_->hide();
+        }
+        break;
+    default:
+        break;
+    }
     if (split_ && o == split_->widget(1) && e->type() == QEvent::Resize)   // LIBREDROP_DEBUG_PANEL
         std::fprintf(stderr, "panel width %d (min %d)\n", split_->widget(1)->width(), split_->widget(1)->minimumWidth());
     if (o == soakHint_ && e->type() == QEvent::Resize)   // a wrapped label is not given its height by the tab widget
@@ -1406,12 +1447,22 @@ void MainWindow::saveCompact() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* e) {
+    if (measure_ && measure_->isVisible() && !measure_->close()) {   // a recording the user keeps going
+        e->ignore();
+        return;
+    }
+    closing_ = true;
+    QCoreApplication::processEvents();   // the stopped recording's callback: into the project and the usage log
+    if (compare_) compare_->close();
+    if (idleTimer_) idleTimer_->stop();
     cancel();
     watcher_.waitForFinished();
     compactWatcher_.waitForFinished();
     QThreadPool::globalInstance()->waitForDone();
     saveSettings();
     QSettings().setValue("window/geometry", saveGeometry());
+    if (signedIn_) static_cast<ld::gui::UsageRecorder*>(recorder_)->signOut(QStringLiteral("program closed"));
+    signedIn_ = false;
     e->accept();
 }
 
@@ -1420,6 +1471,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* e) {
 }
 
 void MainWindow::dropEvent(QDropEvent* e) {
+    if (loginShown()) return;
     const QList<QUrl> urls = e->mimeData()->urls();
     if (!urls.isEmpty() && urls[0].isLocalFile()) openFile(urls[0].toLocalFile());
 }

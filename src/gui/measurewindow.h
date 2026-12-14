@@ -84,6 +84,13 @@ struct MeasureContext {
     QStringList liquids;                                             // names for the liquid list
     std::function<void(const QString& path, bool open)> recorded;    // add to the project; open and analyse
     std::function<bool(double* t, double* h, QString* sensor)> conditions;          // room °C, %RH (USB sensor)
+    // without a project: the folder recordings go to unless the user chose one (<data>/<user>/<date>), and the
+    // key the chosen folder is kept under (one per user)
+    std::function<QString()> defaultDir;
+    std::function<QString()> folderKey;                              // (else "measure/folder")
+    // every recording that stopped, for the usage log (error set and frames 0: nothing was saved)
+    std::function<void(const QString& path, const QString& sample, const QString& camera, int frames, double seconds,
+                       int dropped, const QString& error)> logged;
 };
 
 class MeasureWindow : public QWidget {
@@ -93,6 +100,8 @@ public:
     ~MeasureWindow() override;
     void refreshSamples();
     void listCameras();                                   // and start the first (or last used)
+    bool isRecording() const { return recording_; }
+    QString folderKey() const { return ctx_.folderKey ? ctx_.folderKey() : QStringLiteral("measure/folder"); }
 
 protected:
     void closeEvent(QCloseEvent* e) override;
@@ -156,4 +165,6 @@ private:
     QFutureWatcher<Preview> preview_;
     bool previewWanted_ = false;
     QString chosenDir_;
+    QString chosenKey_;                                   // the settings key chosenDir_ came from (the user's)
+    QString recCamera_;                                   // the camera of the running recording
 };
