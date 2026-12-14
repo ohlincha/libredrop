@@ -23,6 +23,7 @@ struct CompareSettings {
 class CompareDialog : public QDialog {
     Q_OBJECT
 public:
+    bool busy() const { return watcher_.isRunning(); }   // analysing (no sign-out)
     CompareDialog(CompareSettings settings, QWidget* parent = nullptr);
     void addFiles(const QStringList& paths, const QStringList& samples = {});   // samples: names (else from file names)
 
