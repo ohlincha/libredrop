@@ -179,6 +179,9 @@ private:
     bool signedIn_ = false;
     bool closing_ = false;
     bool signOutPending_ = false;
+    QString resumeSlug_;                   // signed out automatically: this user finds everything as they left it
+    bool resumeMeasure_ = false, resumeCompare_ = false;
+    void clearForNextUser();
     QDialog* warn_ = nullptr;              // "Still measuring?" a minute before the auto sign-out
     QLabel* warnText_ = nullptr;
     QTimer* idleTimer_ = nullptr;

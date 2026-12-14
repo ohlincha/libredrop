@@ -182,6 +182,17 @@ void MainWindow::applySignInSetting() {
     updateForUser();
 }
 
+void MainWindow::clearForNextUser() {
+    closeMeasureWindow();                  // the next user starts without the last one's windows and project
+    if (compare_) compare_->close();
+    if (library_->hasProject()) {
+        library_->setProject(std::nullopt);
+        libraryDock_->hide();
+        libraryDock_->setProperty("hiddenForSignIn", false);
+        setWindowTitle(QStringLiteral("LibreDrop"));
+    }
+}
+
 void MainWindow::signIn(const ld::User& user) {
     if (signedIn_) signOut(QStringLiteral("signed out"));
     if (signedIn_ || busyForUsers()) {
@@ -189,7 +200,9 @@ void MainWindow::signIn(const ld::User& user) {
             QMessageBox::information(this, tr("Sign in"), tr("A recording or analysis is running. Sign in when it has finished."));
         return;
     }
-    closeMeasureWindow();
+    const bool resumed = !resumeSlug_.isEmpty() && resumeSlug_ == user.slug;
+    resumeSlug_.clear();
+    if (!resumed) clearForNextUser();
     user_ = user;
     signedIn_ = true;
     QString e;
@@ -199,8 +212,13 @@ void MainWindow::signIn(const ld::User& user) {
     }
     idleClock_.restart();
     top_->setCurrentIndex(0);
-    statusBar()->showMessage(tr("Signed in: %1").arg(user.name), 5000);
+    statusBar()->showMessage(resumed ? tr("Signed in again: everything is as you left it.") : tr("Signed in: %1").arg(user.name), 5000);
     updateForUser();
+    if (resumed) {
+        if (resumeMeasure_) openMeasure();
+        if (resumeCompare_ && compare_) compare_->show();
+        return;
+    }
     // the user's own last project (none: no project open)
     const QString last = QSettings().value(projectKey()).toString();
     if (!last.isEmpty() && QFileInfo::exists(last + QStringLiteral("/project.json"))) openProject(last);
@@ -226,13 +244,16 @@ void MainWindow::signOut(const QString& how) {
         return;
     }
     warn_->hide();
-    closeMeasureWindow();                  // the next user starts without the last one's windows and project
-    if (compare_) compare_->close();
-    if (library_->hasProject()) {
-        library_->setProject(std::nullopt);
-        libraryDock_->hide();
-        libraryDock_->setProperty("hiddenForSignIn", false);
-        setWindowTitle(QStringLiteral("LibreDrop"));
+    // After an automatic sign-out the same user signing in again finds everything as they left it (the measure
+    // window with its calibration, the project); anyone else starts without it (clearForNextUser at sign-in).
+    resumeSlug_ = how == QLatin1String("auto sign-out") ? user_.slug : QString();
+    if (resumeSlug_.isEmpty()) {
+        clearForNextUser();
+    } else {                               // out of sight until this user is back; the camera is freed
+        resumeMeasure_ = measure_ && measure_->isVisible();
+        resumeCompare_ = compare_ && compare_->isVisible();
+        closeMeasureWindow();
+        if (compare_) compare_->hide();
     }
     rec(recorder_)->signOut(how);
     const QString name = user_.name;
