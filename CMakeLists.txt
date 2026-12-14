@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LibreDrop VERSION 0.2.16 LANGUAGES CXX)
+project(LibreDrop VERSION 0.2.17 LANGUAGES CXX)
 
 # LibreDrop: contact angle and drop shape analysis for the Ossila goniometer (and any backlit side view).
 # Layout:  src/core  analysis library (Qt Core + Gui for images, Eigen)
@@ -43,7 +43,7 @@ if(LIBREDROP_GUI)
   qt_add_resources(libredrop-gui icon PREFIX "/" BASE resources FILES resources/icon.png)
   qt_add_resources(libredrop-gui example PREFIX "/" FILES examples/water_on_glass.mkv)
   file(GLOB MANUAL_IMAGES CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} docs/manual-*.png)
-  qt_add_resources(libredrop-gui manual PREFIX "/" FILES docs/MANUAL.md ${MANUAL_IMAGES})
+  qt_add_resources(libredrop-gui manual PREFIX "/" FILES docs/MANUAL.md docs/METHODS.md ${MANUAL_IMAGES})
   target_link_libraries(libredrop-gui PRIVATE libredrop_core Qt6::Widgets Qt6::Concurrent)
   set_target_properties(libredrop-gui PROPERTIES OUTPUT_NAME LibreDrop)
 endif()

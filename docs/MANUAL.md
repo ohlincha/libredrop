@@ -47,7 +47,7 @@ Start **LibreDrop** from the applications menu. To try it without the instrument
 | **Status bar** | What the analysis found, or what went wrong. |
 
 The menus: **File** (measure, open, export, compare samples), **Project** (a folder for a study, section 8) and
-**Help** (this manual, the example, a short guide to separators).
+**Help** (this manual, *Methods and references*: how each number is calculated and when to trust it, the example, a short guide to separators).
 
 ## 3. Measuring with the camera
 
