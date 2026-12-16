@@ -1,6 +1,7 @@
 #include "frameview.h"
 
 #include <algorithm>
+#include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -14,6 +15,105 @@ FrameView::FrameView(QWidget* parent) : QWidget(parent) {
     setToolTip(tr("<p>Dots: the detected edge. Line: the fitted Young–Laplace shape.</p>"
                   "<p>Click a drop to zoom to it; wheel: zoom; drag: move; double-click: all drops / whole frame.</p>"));
     setMessage(tr("Open a video or an image (File ▸ Open, or drop a file here)."));
+    setMouseTracking(true);   // handle cursor while editing the baseline
+}
+
+ld::Baseline FrameView::baselineThrough(const QPointF& a, const QPointF& b) {
+    const QPointF l = a.x() <= b.x() ? a : b, r = a.x() <= b.x() ? b : a;
+    ld::Baseline bl;
+    bl.p0 = {l.x(), l.y()};
+    bl.angle = std::atan2(r.y() - l.y(), std::max(1.0, r.x() - l.x()));
+    bl.found = true;
+    return bl;
+}
+
+bool FrameView::baselineOk(const QPointF& a, const QPointF& b) {
+    const double dx = std::abs(b.x() - a.x()), dy = std::abs(b.y() - a.y());
+    return std::isfinite(dx) && std::isfinite(dy) && dx >= 10 && dy <= dx * std::tan(20 * M_PI / 180);
+}
+
+void FrameView::editBaseline(const std::optional<ld::Baseline>& start) {
+    editBase_ = true;
+    basePlaced_ = false;
+    baseStart_ = start;
+    placeBaseline(start);
+    update();
+    if (basePlaced_) emit baselineEdited(baselineThrough(baseA_, baseB_));
+}
+
+void FrameView::editBaselineAt(const QPointF& a, const QPointF& b) {
+    editBase_ = true;
+    basePlaced_ = true;
+    baseA_ = a, baseB_ = b;
+    update();
+}
+
+void FrameView::stopBaselineEdit() {
+    editBase_ = false;
+    grab_ = 0;
+    unsetCursor();
+    update();
+}
+
+// the two ends 10 % in from the sides of the view (inside the frame), on the start line or across the middle
+void FrameView::placeBaseline(const std::optional<ld::Baseline>& start) {
+    if (image_.isNull() || basePlaced_) return;
+    const double W = image_.width(), H = image_.height();
+    const QRectF v = view_.isEmpty() ? QRectF(0, 0, W, H) : view_;
+    double xa = std::clamp(v.left() + 0.1 * v.width(), 0.0, W - 1), xb = std::clamp(v.right() - 0.1 * v.width(), 0.0, W - 1);
+    if (xb - xa < 40) {   // zoomed far in: ends at least 40 px apart (still in the frame)
+        const double c = 0.5 * (xa + xb);
+        xa = std::clamp(c - 20, 0.0, std::max(0.0, W - 41)), xb = std::min(W - 1, xa + 40);
+    }
+    auto y = [&](double x) {
+        if (!start) return std::clamp(v.center().y(), 0.0, H - 1);
+        return std::clamp(start->p0.y + std::tan(start->angle) * (x - start->p0.x), 0.0, H - 1);
+    };
+    baseA_ = {xa, y(xa)}, baseB_ = {xb, y(xb)};
+    basePlaced_ = true;
+}
+
+int FrameView::baselineHit(const QPointF& w) const {
+    if (!editBase_ || !basePlaced_ || image_.isNull()) return 0;
+    const QPointF a = toWidget(baseA_.x(), baseA_.y()), b = toWidget(baseB_.x(), baseB_.y());
+    if (QLineF(w, a).length() <= 10) return 1;
+    if (QLineF(w, b).length() <= 10) return 2;
+    // the line as drawn (across the frame): grab anywhere along it, also when the ends are out of view
+    const QPointF d = b - a;
+    const double len2 = QPointF::dotProduct(d, d);
+    if (len2 < 1) return 0;
+    const QPointF q = toImage(w);
+    if (q.x() < 0 || q.x() > image_.width() - 1) return 0;
+    const double t = QPointF::dotProduct(w - a, d) / len2;
+    return QLineF(w, a + t * d).length() <= 6 ? 3 : 0;
+}
+
+void FrameView::drawBaselineEdit(QPainter& p) {
+    if (!editBase_ || !basePlaced_) return;
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor c(0, 220, 255);
+    const ld::Baseline bl = baselineThrough(baseA_, baseB_);
+    const double tn = std::tan(bl.angle), W = image_.width() - 1;
+    p.setPen(QPen(QColor(0, 220, 255, 110), 1));
+    if (baselineOk(baseA_, baseB_)) p.drawLine(toWidget(0, bl.p0.y - tn * bl.p0.x), toWidget(W, bl.p0.y + tn * (W - bl.p0.x)));
+    const QPointF a = toWidget(baseA_.x(), baseA_.y()), b = toWidget(baseB_.x(), baseB_.y());
+    p.setPen(QPen(c, 2));
+    p.drawLine(a, b);
+    p.setBrush(QColor(0, 0, 0, 120));
+    for (const QPointF& q : {a, b}) p.drawEllipse(q, 7, 7);
+    QFont f = font();
+    f.setBold(true);
+    p.setFont(f);
+    const QString label = tr("baseline (by hand)");
+    const QPointF at = (a.x() <= b.x() ? a : b) + QPointF(12, -12);
+    const QRectF tb(at.x(), at.y() - p.fontMetrics().height(), p.fontMetrics().horizontalAdvance(label) + 6, p.fontMetrics().height());
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, 140));
+    p.drawRoundedRect(tb, 3, 3);
+    p.setPen(c);
+    p.drawText(tb, Qt::AlignCenter, label);
+    p.restore();
 }
 
 void FrameView::setFrame(const QImage& image, const std::optional<ld::Scene>& scene, const QList<int>& ids) {
@@ -23,6 +123,10 @@ void FrameView::setFrame(const QImage& image, const std::optional<ld::Scene>& sc
     ids_ = ids;
     if (newSize) mode_ = autoZoom_ ? Mode::Drops : Mode::Whole, view_ = {};
     updateAutoView();
+    if (editBase_ && !basePlaced_) {
+        placeBaseline(baseStart_);
+        if (basePlaced_) emit baselineEdited(baselineThrough(baseA_, baseB_));
+    }
     update();
 }
 
@@ -179,7 +283,10 @@ void FrameView::paintEvent(QPaintEvent*) {
         p.restore();
     }
     drawScaleBar(p);
-    if (!scene_ || !scene_->ok) return;
+    if (!scene_ || !scene_->ok) {
+        drawBaselineEdit(p);
+        return;
+    }
     p.setRenderHint(QPainter::Antialiasing);
     auto map = [&](double x, double y) { return toWidget(x, y); };
     if (!autoZoom_) {   // live camera: a thin box around each drop and its angle, nothing else
@@ -205,11 +312,12 @@ void FrameView::paintEvent(QPaintEvent*) {
     }
     const ld::Baseline& bl = scene_->surface;
     const double tn = std::tan(bl.angle);
-    p.setPen(QPen(QColor(255, 200, 0), 1.2, Qt::DashLine));
-    p.drawLine(map(0, bl.p0.y - tn * bl.p0.x), map(image_.width() - 1, bl.p0.y + tn * (image_.width() - 1 - bl.p0.x)));
     QFont f = font();
     f.setBold(true);
     p.setFont(f);
+    if (!editBase_) {   // (set by hand: the blue line is the surface)
+    p.setPen(QPen(QColor(255, 200, 0), 1.2, Qt::DashLine));
+    p.drawLine(map(0, bl.p0.y - tn * bl.p0.x), map(image_.width() - 1, bl.p0.y + tn * (image_.width() - 1 - bl.p0.x)));
     {   // surface label at the left edge of the view
         const double xl = std::max(0.0, view_.left());
         const QPointF e = map(xl, bl.p0.y + tn * (xl - bl.p0.x));
@@ -221,6 +329,7 @@ void FrameView::paintEvent(QPaintEvent*) {
         p.drawRoundedRect(tb, 3, 3);
         p.setPen(QColor(255, 200, 0));
         p.drawText(tb, Qt::AlignCenter, label);
+    }
     }
     const double dot = std::clamp(0.35 * s, 1.0, 2.5);
     for (int i = 0; i < int(scene_->drops.size()); ++i) {
@@ -294,16 +403,42 @@ void FrameView::paintEvent(QPaintEvent*) {
     p.drawRoundedRect(kb, 3, 3);
     p.setPen(QColor(230, 230, 230));
     p.drawText(kb, Qt::AlignCenter, key);
+    drawBaselineEdit(p);
 }
 
 void FrameView::mousePressEvent(QMouseEvent* e) {
     dragStart_ = e->position();
     dragView_ = view_;
     dragged_ = false;
+    grab_ = e->button() == Qt::LeftButton ? baselineHit(e->position()) : 0;
+    grabA_ = baseA_, grabB_ = baseB_;
 }
 
 void FrameView::mouseMoveEvent(QMouseEvent* e) {
-    if (!(e->buttons() & Qt::LeftButton) || image_.isNull()) return;
+    if (!(e->buttons() & Qt::LeftButton)) {
+        if (editBase_) {
+            const int h = baselineHit(e->position());
+            if (h == 3) setCursor(Qt::SizeVerCursor);
+            else if (h) setCursor(Qt::CrossCursor);
+            else unsetCursor();
+        }
+        return;
+    }
+    if (image_.isNull()) return;
+    if (grab_) {
+        const QPointF d = (e->position() - dragStart_) / scale();
+        const double W = image_.width() - 1, H = image_.height() - 1;
+        auto in = [&](QPointF q) { return QPointF(std::clamp(q.x(), 0.0, W), std::clamp(q.y(), 0.0, H)); };
+        if (grab_ == 1) baseA_ = in(grabA_ + d);
+        else if (grab_ == 2) baseB_ = in(grabB_ + d);
+        else {   // the line: up/down, both ends by the same amount (keeps its tilt at the frame's edge)
+            const double dy = std::clamp(d.y(), -std::min(grabA_.y(), grabB_.y()), H - std::max(grabA_.y(), grabB_.y()));
+            baseA_ = grabA_ + QPointF(0, dy), baseB_ = grabB_ + QPointF(0, dy);
+        }
+        dragged_ = true;
+        update();
+        return;
+    }
     const QPointF d = e->position() - dragStart_;
     if (!dragged_ && d.manhattanLength() < 4) return;
     dragged_ = true;
@@ -314,6 +449,12 @@ void FrameView::mouseMoveEvent(QMouseEvent* e) {
 }
 
 void FrameView::mouseReleaseEvent(QMouseEvent* e) {
+    if (grab_) {
+        grab_ = 0;
+        if (dragged_ && baselineOk(baseA_, baseB_)) emit baselineEdited(baselineThrough(baseA_, baseB_));
+        else if (dragged_) baseA_ = grabA_, baseB_ = grabB_, update();   // ends too close or too steep: back
+        return;
+    }
     if (dragged_ || !scene_ || image_.isNull() || !autoZoom_) return;   // live: a click never moves the view
     const QPointF q = toImage(e->position());
     for (int i = 0; i < int(scene_->drops.size()); ++i) {

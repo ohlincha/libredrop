@@ -44,6 +44,7 @@ struct SceneDrop {
 struct SceneOptions {
     DropOptions drop;                    // its baseline is ignored; the surface is used
     std::optional<Baseline> surface;     // fixed surface (video); otherwise found in this frame
+    bool surfaceByHand = false;          // the surface was set by hand: every drop uses it (also on an opaque sample)
     int minPixels = 150;                 // smaller blobs are specks
     double minHeightPx = 4;              // drops must rise this far above the surface
     double minWidthPx = 40;              // and be this wide (narrower: specks and dirt)

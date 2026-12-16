@@ -595,7 +595,7 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
     if (a.needle) {   // touching: the needle's centre column is dark all the way down to the substrate
         const int nx = (needleL + needleR) / 2;
         a.needleTouches = true;
-        for (int y = 0; y < int(baseY(nx)) - 1 && a.needleTouches; ++y) a.needleTouches = im.at(nx, y) < T;
+        for (int y = 0; y < std::min(im.h, int(baseY(nx)) - 1) && a.needleTouches; ++y) a.needleTouches = im.at(nx, y) < T;
     }
     if (a.needleTouches && !rows.empty()) {   // leave out the needle: runs as narrow as it, above the widest row
         std::size_t widest = 0;
@@ -616,7 +616,7 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
     // columns: top edge of the drop (from above, below the needle)
     for (int x = x0; x <= x1; ++x) {
         if (a.needle && x >= needleL - 3 && x <= needleR + 3) continue;
-        for (int y = 1; y < int(baseY(x)) - 1; ++y)
+        for (int y = 1; y < std::min(im.h, int(baseY(x)) - 1); ++y)
             if (im.at(x, y - 1) >= T && im.at(x, y) < T) {
                 const double yy = y - 1 + (im.at(x, y - 1) - T) / (im.at(x, y - 1) - im.at(x, y));
                 if (yy < baseY(x) - 1.5) a.outline.push_back({double(x), yy});

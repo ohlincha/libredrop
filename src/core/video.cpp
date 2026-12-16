@@ -326,7 +326,7 @@ VideoResult analyzeVideo(const QString& path, const VideoOptions& opt, const Pro
     std::vector<Scene> found;
     const int sampleStep = std::max(1, (last - first + 1) / std::max(1, opt.surfaceSamples));
     QString err;
-    {
+    if (!opt.scene.surface) {   // (a fixed surface, e.g. set by hand: nothing to find)
         SceneOptions so1 = opt.scene;
         so1.surface.reset();
         std::vector<GrayImage> batch;
@@ -403,7 +403,7 @@ VideoResult analyzeImages(const QStringList& files, const VideoOptions& opt, con
         images.push_back(fromQImage(img));
     }
     const int sampleStep = std::max(1, int(images.size()) / std::max(1, opt.surfaceSamples));
-    for (std::size_t i = 0; i < images.size(); i += std::size_t(sampleStep)) {
+    for (std::size_t i = 0; !opt.scene.surface && i < images.size(); i += std::size_t(sampleStep)) {
         SceneOptions so = opt.scene;
         so.surface.reset();
         Scene s = analyzeScene(images[i], so);
@@ -420,6 +420,11 @@ VideoResult analyzeImages(const QStringList& files, const VideoOptions& opt, con
     for (std::size_t i = 0; i < images.size(); i += std::size_t(std::max(1, opt.step))) {
         SceneOptions so = opt.scene;
         so.surface = surface;
+        if (opt.cancel && *opt.cancel) {
+            VideoResult r;
+            r.error = QStringLiteral("cancelled");
+            return r;
+        }
         Scene s = analyzeScene(images[i], so);
         frames.push_back({int(i), double(i) / fps, std::move(s.drops)});
         if (progress) progress(int(frames.size()), int(images.size()));

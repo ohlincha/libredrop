@@ -3,6 +3,8 @@
 #include "comparedialog.h"
 #include "library.h"
 #include "manualwindow.h"
+
+#include <QCryptographicHash>
 #include "measurewindow.h"
 #include "gui/usagerecorder.h"
 #include "needle.h"
@@ -156,7 +158,9 @@ void MainWindow::buildUi() {
             ld::GrayImage g;
             QString err;
             if (!ld::readFrameAt(path_, info_, slider_->value(), &g, &err)) return ld::kNaN;
-            const int bottom = haveResult_ ? int(result_.surface.p0.y) - 5 : g.h;
+            const ld::Baseline& sf = result_.surface;   // above the surface everywhere (tilted or set by hand)
+            const int bottom = haveResult_ ? int(std::min(sf.p0.y - std::tan(sf.angle) * sf.p0.x,
+                                                          sf.p0.y + std::tan(sf.angle) * (g.w - 1 - sf.p0.x))) - 5 : g.h;
             const ld::PendantResult r = ld::analyzePendant(ld::crop(g, 0, 0, g.w, std::clamp(bottom, 20, g.h)), {});
             return r.needleWidthPx;
         };
@@ -309,6 +313,13 @@ void MainWindow::buildUi() {
     lt->addWidget(tension_);
     form->addRow(tr("ρ, γ"), lt);
     form->addRow(tr("Frames"), step_);
+    baseByHand_ = new QCheckBox(tr("set by hand"));
+    baseByHand_->setObjectName(QStringLiteral("baseByHand"));
+    baseByHand_->setToolTip(tr("Drag the blue line onto the surface; untick to find it automatically."));
+    baseByHand_->setEnabled(false);   // until a recording is open
+    form->addRow(tr("Baseline"), baseByHand_);
+    connect(baseByHand_, &QCheckBox::toggled, this, &MainWindow::baselineByHandToggled);
+    connect(view_, &FrameView::baselineEdited, this, &MainWindow::baselineEdited);
     auto* sr = new QHBoxLayout;
     sr->addWidget(new QLabel(tr("angle at")));
     sr->addWidget(soakTimes_, 1);
@@ -517,6 +528,8 @@ void MainWindow::openCompare(const QStringList& files, const QStringList& sample
                     const ld::Calibration c = library_->project().calibrationFor(w);
                     if (std::isfinite(c.pxPerMm)) o.scene.drop.pxPerMm = c.pxPerMm;
                 }
+                if (const auto ends = savedBaseline(path, w, 0))   // its baseline, when set by hand
+                    o.scene.surface = FrameView::baselineThrough(ends->first, ends->second), o.scene.surfaceByHand = true;
                 return o;
             };
             cs.soak = [this](const QString& path) {
@@ -894,6 +907,14 @@ void MainWindow::openFile(const QString& path) {
         cancel();
         watcher_.waitForFinished();
     }
+    reanalyse_ = false;   // nothing of the last recording's baseline carries over
+    manualSurface_.reset();
+    view_->stopBaselineEdit();
+    {
+        QSignalBlocker b(baseByHand_);
+        baseByHand_->setChecked(false);
+        baseByHand_->setEnabled(false);
+    }
     path_ = path;
     haveResult_ = false;
     result_ = {};
@@ -944,10 +965,84 @@ void MainWindow::openFile(const QString& path) {
     timeLabel_->setVisible(!isImage_);
     timeLabel_->setText(tr("%1 s  (frame %2)").arg(0.0, 0, 'f', 2).arg(0));
     analyseButton_->setEnabled(true);
+    baseByHand_->setEnabled(true);
     view_->resetView();
+    loadBaseline();
     applyProjectContext();
     showFrame(0);
     analyse();
+}
+
+QString MainWindow::baselineKey(const QString& path) {
+    const QByteArray h = QCryptographicHash::hash(QFileInfo(path).absoluteFilePath().toUtf8(), QCryptographicHash::Md5);
+    return QStringLiteral("baselineFor/%1").arg(QString::fromLatin1(h.toHex()));
+}
+
+std::optional<std::pair<QPointF, QPointF>> MainWindow::savedBaseline(const QString& path, int w, int h) {
+    const QStringList v = QSettings().value(baselineKey(path)).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    if (v.size() != 4) return std::nullopt;
+    double c[4];
+    for (int i = 0; i < 4; ++i) {
+        bool ok = false;
+        c[i] = v[i].toDouble(&ok);
+        if (!ok || !std::isfinite(c[i]) || c[i] < 0) return std::nullopt;
+    }
+    const QPointF a(c[0], c[1]), b(c[2], c[3]);
+    if (w > 0 && (a.x() > w - 1 || b.x() > w - 1)) return std::nullopt;   // another file under that name
+    if (h > 0 && (a.y() > h - 1 || b.y() > h - 1)) return std::nullopt;
+    if (!FrameView::baselineOk(a, b)) return std::nullopt;
+    return std::make_pair(a, b);
+}
+
+void MainWindow::loadBaseline() {
+    reanalyse_ = false;
+    manualSurface_.reset();
+    QSignalBlocker b(baseByHand_);
+    if (const auto ends = savedBaseline(path_, info_.w, info_.h)) {
+        const QPointF a = ends->first, e = ends->second;
+        manualSurface_ = FrameView::baselineThrough(a, e);
+        baseByHand_->setChecked(true);
+        view_->editBaselineAt(a, e);
+    } else {
+        baseByHand_->setChecked(false);
+        view_->stopBaselineEdit();
+    }
+}
+
+void MainWindow::baselineByHandToggled(bool on) {
+    if (on) {   // the line starts on the surface found (adopted at once: what is ticked is what is used)
+        view_->editBaseline(haveResult_ ? std::optional<ld::Baseline>(result_.surface) : std::nullopt);
+        return;
+    }
+    view_->stopBaselineEdit();
+    if (!path_.isEmpty()) QSettings().remove(baselineKey(path_));
+    if (manualSurface_) {
+        manualSurface_.reset();
+        requestAnalyse();
+    }
+}
+
+void MainWindow::baselineEdited(const ld::Baseline& b) {
+    manualSurface_ = b;
+    const QPointF a = view_->baselineA(), e = view_->baselineB();
+    if (!path_.isEmpty())
+        QSettings().setValue(baselineKey(path_), QStringLiteral("%1 %2 %3 %4").arg(a.x(), 0, 'f', 2).arg(a.y(), 0, 'f', 2)
+                                                .arg(e.x(), 0, 'f', 2).arg(e.y(), 0, 'f', 2));
+    requestAnalyse();
+}
+
+void MainWindow::requestAnalyse() {
+    if (path_.isEmpty()) return;
+    if (compactWatcher_.isRunning()) {   // one job at a time
+        statusBar()->showMessage(tr("Baseline kept; Analyse to use it."));
+        return;
+    }
+    if (watcher_.isRunning()) {
+        cancel();
+        reanalyse_ = true;
+    } else {
+        analyse();
+    }
 }
 
 ld::VideoOptions MainWindow::options() const {
@@ -970,6 +1065,9 @@ void MainWindow::analyse() {
     cancel_ = std::make_shared<std::atomic<bool>>(false);
     ld::VideoOptions o = options();
     o.cancel = cancel_.get();
+    analysisByHand_ = manualSurface_ && baseByHand_->isChecked();
+    analysisPath_ = path_;
+    if (analysisByHand_) o.scene.surface = manualSurface_, o.scene.surfaceByHand = true;
     const QString path = path_;
     const bool image = isImage_;
     const auto cancelFlag = cancel_;   // kept alive by the task
@@ -990,6 +1088,7 @@ void MainWindow::analyse() {
 }
 
 void MainWindow::cancel() {
+    reanalyse_ = false;
     if (cancel_) *cancel_ = true;
 }
 
@@ -1002,6 +1101,12 @@ void MainWindow::setBusy(bool busy) {
 
 void MainWindow::analysisDone() {
     setBusy(false);
+    if (reanalyse_) {   // the baseline changed while analysing: again with the new one
+        reanalyse_ = false;
+        if (!closing_) analyse();
+        return;
+    }
+    if (analysisPath_ != path_) return;   // (finished after another recording was opened)
     ld::VideoResult r = watcher_.result();
     if (!r.ok) {
         statusBar()->showMessage(r.error == QLatin1String("cancelled") ? tr("Cancelled.") : tr("Not analysed: %1").arg(r.error));
@@ -1011,10 +1116,15 @@ void MainWindow::analysisDone() {
     result_ = std::move(r);
     resultUnits_ = units();
     haveResult_ = true;
-    statusBar()->showMessage(tr("%n frame(s) measured, %1 drop(s); surface at y = %2 px, tilt %3°.", "", result_.frames)
-                                 .arg(result_.tracks.size())
-                                 .arg(result_.surface.p0.y, 0, 'f', 1)
-                                 .arg(result_.surface.angle * 180 / M_PI, 0, 'f', 2));
+    resultByHand_ = analysisByHand_;
+    {
+        const double yc = result_.surface.p0.y + std::tan(result_.surface.angle) * (0.5 * info_.w - result_.surface.p0.x);
+        statusBar()->showMessage((resultByHand_ ? tr("%n frame(s) measured, %1 drop(s); baseline set by hand at y = %2 px, tilt %3°.", "", result_.frames)
+                                                : tr("%n frame(s) measured, %1 drop(s); surface at y = %2 px, tilt %3°.", "", result_.frames))
+                                     .arg(result_.tracks.size())
+                                     .arg(yc, 0, 'f', 1)
+                                     .arg(result_.surface.angle * 180 / M_PI, 0, 'f', 2));
+    }
     if (ld::Recording* rec = currentRecording()) {   // the library's ticks and the cached results
         QSignalBlocker b(table_);
         for (int i = 0; i < table_->topLevelItemCount(); ++i) {
@@ -1262,7 +1372,8 @@ void MainWindow::showFrame(int index) {
     const bool image = isImage_;
     const ld::VideoInfo info = info_;
     ld::SceneOptions so = options().scene;
-    if (haveResult_) so.surface = result_.surface;
+    if (manualSurface_ && baseByHand_->isChecked()) so.surface = manualSurface_, so.surfaceByHand = true;   // as it will be
+    else if (haveResult_) so.surface = result_.surface, so.surfaceByHand = resultByHand_;
     QPointer<MainWindow> self(this);
     (void)QtConcurrent::run([=] {
         ld::GrayImage g;

@@ -558,7 +558,7 @@ Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
             const int y = int(std::floor(lineY(s.surface, x))) - 2;
             touches = y >= 0 && y < im.h && lab[std::size_t(y) * im.w + x] == b.id;
         }
-        if (x1 < 0 || rise < opt.minHeightPx || x1 - x0 + 1 < opt.minWidthPx || !touches || !(below || !opt.surface)) continue;
+        if (x1 < 0 || rise < opt.minHeightPx || x1 - x0 + 1 < opt.minWidthPx || !touches || !(below || !opt.surface || opt.surfaceByHand)) continue;
         spans.push_back({&c, x0, x1, rise});
     }
     // drops joined to an opaque substrate: where the band's top edge rises above the surface
@@ -603,6 +603,8 @@ Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
             contactEnds(top, x0, x1, &cx0, &cx1);   // the drop itself, not the sample's crests beside it
             if (cx1 - cx0 + 1 < std::max(opt.minWidthPx, 0.02 * im.w)) continue;
             const Baseline lb = edgeBaseline(top, cx0, cx1);
+            // set by hand: only drops standing on that line (not bumps of a dark stage under glass)
+            if (opt.surfaceByHand && std::abs(lineY(lb, 0.5 * (cx0 + cx1)) - lineY(s.surface, 0.5 * (cx0 + cx1))) > 20) continue;
             if (qEnvironmentVariableIsSet("LIBREDROP_DEBUG"))
                 qDebug("  ends %d..%d -> contacts %d..%d, baseline y %.1f tilt %.2f", x0, x1, cx0, cx1, lb.p0.y, lb.angle * 180 / M_PI);
             x0 = cx0, x1 = cx1;
@@ -643,7 +645,10 @@ Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
         Baseline base = s.surface;   // a drop on an opaque sample: its own baseline
         bool joinedDrop = false;
         for (std::size_t k = 0; k < joined.size(); ++k)
-            if (&joined[k] == sp.c) joinedDrop = true, base = joinedBase[k];
+            if (&joined[k] == sp.c) {
+                joinedDrop = true;
+                if (!opt.surfaceByHand) base = joinedBase[k];
+            }
         DropOptions o = opt.drop;
         Baseline bl = base;
         bl.p0 = {bl.p0.x - lo, bl.p0.y};

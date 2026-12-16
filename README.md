@@ -5,7 +5,7 @@ goniometer). The main application is the wetting of battery separators by water,
 electrolytes: porous, absorbing samples where the drop spreads and soaks in, so dynamic analysis from video
 comes first.
 
-**Latest release: [0.2.19](https://github.com/ohlincha/libredrop/releases/latest)** (14 December 2026): Signed out after a while without input? Sign in again and the windows and project are as you left them. 0.2.18: sign-in, a folder per user, auto sign-out and File → Usage log. Installers for Windows, macOS and Linux.
+**Latest release: [0.2.20](https://github.com/ohlincha/libredrop/releases/latest)** (16 December 2026): set the baseline by hand (*Baseline: set by hand*, drag the line onto the surface); kept per recording. macOS and Linux installers are back (0.2.17–0.2.19 shipped Windows only). Installers for Windows, macOS and Linux.
 
 **Status: early development.** The analysis works on synthetic drops of known angle and on the first real
 recordings from an Ossila goniometer (water on glass and tape, 17–90°), whole frames and whole videos, from the
