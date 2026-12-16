@@ -67,7 +67,7 @@ int MainWindow::autoSignOutMin() const {
 
 bool MainWindow::busyForUsers() const {
     return (measure_ && measure_->isRecording()) || watcher_.isRunning() || compactWatcher_.isRunning() ||
-           (compare_ && compare_->busy()) || handingOver_;
+           (compare_ && compare_->busy()) || handingOver_ || reanalyse_;
 }
 
 void MainWindow::buildUsers(QMenu* file, QAction* before) {

@@ -22,11 +22,22 @@ public:
     void setMessage(const QString& text);    // shown when there is no image
     void resetView();                        // back to the drops (new file)
     void setAutoZoom(bool on);
-    void setPxPerMm(double v);               // > 0: a scale bar in the corner               // off: whole frame, never zooms by itself (live camera)
+    void setPxPerMm(double v);               // > 0: a scale bar in the corner
+    // Baseline by hand: a line with two handles to drag (or drag the line to move it up/down). Starts on `start`
+    // (else across the middle of the view); editBaselineAt places the two ends exactly (image coordinates).
+    void editBaseline(const std::optional<ld::Baseline>& start);
+    void editBaselineAt(const QPointF& a, const QPointF& b);
+    void stopBaselineEdit();
+    bool editingBaseline() const { return editBase_; }
+    QPointF baselineA() const { return baseA_; }
+    QPointF baselineB() const { return baseB_; }
+    static ld::Baseline baselineThrough(const QPointF& a, const QPointF& b);
+    static bool baselineOk(const QPointF& a, const QPointF& b);   // ends 10 px or more apart, tilt within 20°
     QSize sizeHint() const override { return {960, 520}; }
 
 signals:
     void dropClicked(int id);
+    void baselineEdited(const ld::Baseline& b);   // placed, or a handle or the line let go
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -60,4 +71,11 @@ private:
     bool autoZoom_ = true;
     double pxPerMm_ = 0;
     void drawScaleBar(class QPainter& p);
+    void drawBaselineEdit(class QPainter& p);
+    void placeBaseline(const std::optional<ld::Baseline>& start);
+    int baselineHit(const QPointF& w) const;  // 1/2: a handle, 3: the line, 0: nothing
+    bool editBase_ = false, basePlaced_ = false;
+    std::optional<ld::Baseline> baseStart_;
+    QPointF baseA_, baseB_, grabA_, grabB_;
+    int grab_ = 0;
 };

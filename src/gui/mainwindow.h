@@ -118,6 +118,18 @@ private:                 // widen the side panel so every table column shows
     QDoubleSpinBox* density_ = nullptr;
     QDoubleSpinBox* tension_ = nullptr;
     QSpinBox* step_ = nullptr;
+    QCheckBox* baseByHand_ = nullptr;          // baseline set by hand in the image (kept per recording)
+    std::optional<ld::Baseline> manualSurface_;   // the line drawn by hand (once dragged)
+    bool reanalyse_ = false;                   // analyse again when the running analysis has stopped
+    bool analysisByHand_ = false, resultByHand_ = false;
+    QString analysisPath_;                     // the recording the running analysis is for
+    static QString baselineKey(const QString& path);   // settings key of a recording's hand-set baseline
+    // a recording's hand-set baseline (its two ends), if one is kept and sensible (w, h > 0: inside the frame)
+    static std::optional<std::pair<QPointF, QPointF>> savedBaseline(const QString& path, int w, int h);
+    void baselineByHandToggled(bool on);
+    void baselineEdited(const ld::Baseline& b);
+    void requestAnalyse();                     // analyse now, or again once the running one is cancelled
+    void loadBaseline();                       // the open recording's hand-set baseline, if any
     QCheckBox* sinceContact_ = nullptr;
     QPushButton* analyseButton_ = nullptr;
     QProgressBar* progress_ = nullptr;

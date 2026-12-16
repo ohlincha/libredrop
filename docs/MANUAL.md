@@ -103,7 +103,10 @@ analysed straight away.
    tangents at each contact point, as a check. A drop marked *on needle* never came free of the needle.
    Hover over the end row for the rates of change.
 4. **Look at the plot and the images.** Step through the video with the slider or play it; click the plot to jump
-   to a time. Check that the outline follows the drop and the surface line is on the surface. Tick
+   to a time. Check that the outline follows the drop and the surface line is on the surface. If it is not, tick
+   *Baseline: set by hand* and drag the two ends of the blue line onto the surface (drag the line itself to move
+   it up or down): every drop and frame of this recording is then measured from that line, and LibreDrop keeps it
+   for the recording. Untick to go back to the automatic surface. Tick
    *Time from each drop's contact* to put t = 0 at each drop's touch.
 5. **Tick the drops that count.** Untick anything that is not a real drop on the sample (dust, a drop dragged by
    the needle). Only ticked drops are plotted and exported.
@@ -278,8 +281,8 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 | The live image is **black** | Backlight on? Lens cap off? Otherwise raise the exposure. A **white** image: lower it. |
 | **No camera found** | Plug the camera in and press *Search again*. Windows and macOS: is another program (another camera program, a video call) using the camera? macOS: allow LibreDrop in System Settings ▸ Privacy & Security ▸ Camera. |
 | The camera runs slower than its rate | The exposure is longer than one frame: shorten it. The real frame times are recorded, so results are not affected. |
-| **"no drop on a surface"** / **"surface not found"** | The surface must be visible as a straight edge across the image (or, on glass, the drop's reflection). Check backlight and focus; mount the sample flat with a straight edge. |
-| Angle looks wrong | Step to the frame and look: does the outline follow the drop, is the dashed line on the surface? Read the checks below the table. Untick drops that are not real. |
+| **"no drop on a surface"** / **"surface not found"** | The surface must be visible as a straight edge across the image (or, on glass, the drop's reflection). Check backlight and focus; mount the sample flat with a straight edge. Or set the baseline by hand (*Baseline: set by hand*). |
+| Angle looks wrong | Step to the frame and look: does the outline follow the drop, is the dashed line on the surface? If not, set the baseline by hand. Read the checks below the table. Untick drops that are not real. |
 | Sizes in px, no volume | Enter *Needle Ø* (0.4745 mm for the lab's needle) with the needle in view, or type the scale. |
 | **"No needle found"** when setting the scale | The needle must come down from the top edge of the image; move to a frame where it does. |
 | Soaking tab: **no evaporation correction** | Record and analyse a drop on glass, then *Use as glass reference* (section 5). |

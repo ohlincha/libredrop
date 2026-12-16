@@ -74,6 +74,78 @@ private slots:
         for (const SceneDrop& d : s.drops) QVERIFY(!d.onNeedle);   // the needle and the hanging drop are not drops
     }
 
+    // A baseline set by hand is used for every drop, also on an opaque sample (tape: each drop normally gets its own
+    // edge baseline). The found surface given back by hand gives the same angles; one moved up 6 px changes them.
+    void byHand_data() { realFrames_data(); }
+    void byHand() {
+        QFETCH(QString, file);
+        QFETCH(QList<double>, angles);
+        const QImage img(QStringLiteral(TEST_DATA "/") + file);
+        SceneOptions o;
+        o.drop.pxPerMm = 94.23, o.drop.densityDiff = 997, o.drop.surfaceTension = 72;
+        const GrayImage im = fromQImage(img);
+        auto measured = [&](const SceneOptions& so) {
+            QList<double> got;
+            const Scene s = analyzeScene(im, so);
+            for (const SceneDrop& d : s.drops)
+                if (usable(d.a) && d.a.baseWidthPx > 100 && d.a.heightPx > 15) got << yl(d)->mean();
+            return got;
+        };
+        const Scene found = analyzeScene(im, o);
+        QVERIFY(found.ok);
+        SceneOptions h = o;
+        h.surfaceByHand = true;
+        // the line a user would draw on the surface: through the contact points of the measured drops
+        Baseline drawn;
+        drawn.found = true;
+        {
+            double sy = 0;
+            int n = 0;
+            for (const SceneDrop& d : found.drops)
+                if (usable(d.a) && d.a.baseWidthPx > 100 && d.a.heightPx > 15) sy += d.a.baseline.p0.y, ++n;
+            QVERIFY(n > 0);
+            drawn.p0 = {0, sy / n};
+        }
+        h.surface = drawn;
+        const QList<double> same = measured(h);
+        QCOMPARE(same.size(), angles.size());
+        for (int i = 0; i < same.size(); ++i)
+            QVERIFY2(std::abs(same[i] - angles[i]) < 3, qPrintable(QString("%1 vs %2").arg(same[i]).arg(angles[i])));
+        drawn.p0.y -= 6;
+        h.surface = drawn;
+        const QList<double> moved = measured(h);
+        bool changed = moved.size() != same.size();
+        for (int i = 0; !changed && i < same.size(); ++i) changed = std::abs(moved[i] - same[i]) > 1;
+        QVERIFY(changed);
+    }
+
+    // Opaque paper (no reflection): the drop normally gets its own baseline from the paper's edge beside it. Set by
+    // hand, that same line gives the same angle and a line 6 px higher a different one (the hand-set line is used).
+    void byHandOpaque() {
+        const GrayImage im = fromQImage(QImage(QStringLiteral(TEST_DATA "/postit_B_30s_90deg.jpg")));
+        SceneOptions o;
+        o.drop.pxPerMm = 94.23, o.drop.densityDiff = 997, o.drop.surfaceTension = 72;
+        const Scene found = analyzeScene(im, o);
+        QVERIFY(found.ok);
+        QCOMPARE(int(found.drops.size()), 1);
+        const SceneDrop& d0 = found.drops[0];
+        const double auto0 = yl(d0)->mean();
+        Baseline drawn = d0.a.baseline;   // the drop's own baseline, in image coordinates
+        drawn.p0.x += d0.x0;
+        drawn.found = true, drawn.reflection = false;
+        SceneOptions h = o;
+        h.surfaceByHand = true;
+        h.surface = drawn;
+        const Scene same = analyzeScene(im, h);
+        QCOMPARE(int(same.drops.size()), 1);
+        QVERIFY2(std::abs(yl(same.drops[0])->mean() - auto0) < 1, qPrintable(QString("%1 vs %2").arg(yl(same.drops[0])->mean()).arg(auto0)));
+        drawn.p0.y -= 6;
+        h.surface = drawn;
+        const Scene moved = analyzeScene(im, h);
+        QCOMPARE(int(moved.drops.size()), 1);
+        QVERIFY2(std::abs(yl(moved.drops[0])->mean() - auto0) > 1.5, qPrintable(QString::number(yl(moved.drops[0])->mean())));
+    }
+
     void synthetic() {   // two drops, surface found from their reflections
         const Scene s = analyzeScene(sideBySide(reflected(40, 160, 700), reflected(100, 100, 700), 0));
         QVERIFY2(s.ok, qPrintable(s.error));
