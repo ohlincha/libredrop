@@ -54,7 +54,8 @@ int main(int argc, char** argv) {
     // screenshots: signed in as Guest with a throw-away data folder, unless LIBREDROP_USER or LIBREDROP_SHOT_SIGNIN
     // (the sign-in page) is set
     std::unique_ptr<QTemporaryDir> shotData;
-    if (!qEnvironmentVariable("LIBREDROP_SHOT").isEmpty()) {
+    const bool example = app.arguments().size() > 1 && app.arguments()[1] == QLatin1String("--example");
+    if (!qEnvironmentVariable("LIBREDROP_SHOT").isEmpty() || example) {   // (the example: shown at once, as Guest)
         if (qEnvironmentVariable("LIBREDROP_DATA_ROOT").isEmpty()) {   // never the real users and usage log
             shotData = std::make_unique<QTemporaryDir>();
             qputenv("LIBREDROP_DATA_ROOT", shotData->path().toUtf8());

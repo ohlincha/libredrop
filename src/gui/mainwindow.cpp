@@ -890,7 +890,7 @@ void MainWindow::openExample() {
     liquid_->setCurrentIndex(0);   // water
     scale_->setValue(94.23);
     openFile(f);
-    playWhenAnalysed_ = true;
+    playWhenAnalysed_ = watcher_.isRunning();   // (not if the file could not be opened)
 }
 
 void MainWindow::open() {
@@ -1119,7 +1119,7 @@ void MainWindow::analysisDone() {
     if (play) {   // the example, analysed: play the drop with its fitted outline (unless another file is open by then)
         const QString shown = path_;
         QTimer::singleShot(300, this, [this, shown] {
-            if (path_ != shown) return;
+            if (path_ != shown || loginShown() || watcher_.isRunning() || closing_) return;
             slider_->setValue(0);
             setPlaying(true);
         });
