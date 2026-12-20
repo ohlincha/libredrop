@@ -910,11 +910,27 @@ void MainWindow::runTour() {
     measure_->move(geometry().topLeft());   // on this window's screen
     measure_->showMaximized();
     QTimer::singleShot(400, measure_, [this] { measure_->setWindowState(measure_->windowState() | Qt::WindowMaximized); });
-    auto press = [this] {
-        if (auto* b = measure_->findChild<QAbstractButton*>(QStringLiteral("record")); b && b->isEnabled()) b->click();
-    };
-    QTimer::singleShot(800, this, press);    // record: the drop hangs, comes down at 3 s and spreads
-    QTimer::singleShot(13000, this, press);   // stop (the drop has spread for a few seconds): opened here and analysed
+    // record as soon as the camera is ready (the drop hangs, comes down at 3 s and spreads); stop 12 s after the
+    // recording really started, and only then (the same button starts and stops)
+    auto* tries = new QTimer(this);   // every 200 ms: press Record once the camera is ready, then wait for the start
+    tries->setInterval(200);
+    connect(tries, &QTimer::timeout, this, [this, tries, n = 0, pressed = false]() mutable {
+        auto* b = measure_->findChild<QAbstractButton*>(QStringLiteral("record"));
+        if (measure_->isRecording()) {
+            tries->deleteLater();
+            QTimer::singleShot(12000, this, [this] {
+                auto* r = measure_->findChild<QAbstractButton*>(QStringLiteral("record"));
+                if (measure_->isRecording() && r && r->isEnabled()) r->click();
+            });
+            return;
+        }
+        if (!pressed && b && b->isEnabled()) {
+            b->click();
+            pressed = true;
+        }
+        if (++n > 75) tries->deleteLater();   // 15 s without a recording: leave it to the user
+    });
+    QTimer::singleShot(800, tries, qOverload<>(&QTimer::start));
 }
 
 void MainWindow::open() {
