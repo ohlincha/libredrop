@@ -72,7 +72,13 @@ int main(int argc, char** argv) {
     QTimer::singleShot(1400, &w, [&] {
         if (const QString sz = qEnvironmentVariable("LIBREDROP_SHOT_SIZE"); !sz.isEmpty())   // testing: WxH
             w.resize(sz.section(QLatin1Char('x'), 0, 0).toInt(), sz.section(QLatin1Char('x'), 1, 1).toInt());
-        w.show();
+        if (qEnvironmentVariableIsSet("LIBRE_MAXIMIZED")) {   // demonstrations: the whole screen
+            w.showMaximized();
+            // again once mapped: some window managers drop the first request
+            QTimer::singleShot(400, &w, [&w] { w.setWindowState(w.windowState() | Qt::WindowMaximized); });
+        } else {
+            w.show();
+        }
         splash.finish(&w);
         if (args.size() > 1 && args[1] == QLatin1String("--example")) w.openExample();
         else if (args.size() > 1) w.openFile(args[1]);
