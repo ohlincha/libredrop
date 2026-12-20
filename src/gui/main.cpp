@@ -1,4 +1,6 @@
 // LibreDrop: graphical program.  LibreDrop [FILE | --example]
+#include <QGuiApplication>
+#include <QScreen>
 #include <QAbstractButton>
 #include <QApplication>
 #include <QDialog>
@@ -72,6 +74,9 @@ int main(int argc, char** argv) {
     QTimer::singleShot(1400, &w, [&] {
         if (const QString sz = qEnvironmentVariable("LIBREDROP_SHOT_SIZE"); !sz.isEmpty())   // testing: WxH
             w.resize(sz.section(QLatin1Char('x'), 0, 0).toInt(), sz.section(QLatin1Char('x'), 1, 1).toInt());
+        if (const QString scr = qEnvironmentVariable("LIBRE_SCREEN"); !scr.isEmpty())   // demonstrations: on this screen
+            for (QScreen* sc : QGuiApplication::screens())
+                if (sc->name() == scr) w.move(sc->availableGeometry().topLeft() + QPoint(40, 40));
         if (qEnvironmentVariableIsSet("LIBRE_MAXIMIZED")) {   // demonstrations: the whole screen
             w.showMaximized();
             // again once mapped: some window managers drop the first request

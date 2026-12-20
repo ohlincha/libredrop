@@ -1118,9 +1118,13 @@ void MainWindow::analysisDone() {
     }
     if (play) {   // the example, analysed: play the drop with its fitted outline (unless another file is open by then)
         const QString shown = path_;
-        QTimer::singleShot(300, this, [this, shown] {
+        // from just before the drop touches the surface (it was seen hanging from the needle while analysing)
+        int from = 0;
+        if (!r.tracks.empty() && !r.tracks.front().points.empty())
+            from = std::max(0, r.tracks.front().points.front().frame - 8);
+        QTimer::singleShot(300, this, [this, shown, from] {
             if (path_ != shown || loginShown() || watcher_.isRunning() || closing_) return;
-            slider_->setValue(0);
+            slider_->setValue(from);
             setPlaying(true);
         });
     }
