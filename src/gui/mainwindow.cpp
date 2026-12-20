@@ -904,6 +904,7 @@ void MainWindow::open() {
 }
 
 void MainWindow::openFile(const QString& path) {
+    playWhenAnalysed_ = false;   // only the example plays by itself (openExample sets it after this)
     if (watcher_.isRunning()) {
         cancel();
         watcher_.waitForFinished();
@@ -1107,18 +1108,21 @@ void MainWindow::analysisDone() {
         if (!closing_) analyse();
         return;
     }
-    if (playWhenAnalysed_) {   // the example: play the drop with its fitted outline
-        playWhenAnalysed_ = false;
-        QTimer::singleShot(300, this, [this] {
-            slider_->setValue(0);
-            setPlaying(true);
-        });
-    }
     if (analysisPath_ != path_) return;   // (finished after another recording was opened)
+    const bool play = playWhenAnalysed_;
+    playWhenAnalysed_ = false;
     ld::VideoResult r = watcher_.result();
     if (!r.ok) {
         statusBar()->showMessage(r.error == QLatin1String("cancelled") ? tr("Cancelled.") : tr("Not analysed: %1").arg(r.error));
         return;
+    }
+    if (play) {   // the example, analysed: play the drop with its fitted outline (unless another file is open by then)
+        const QString shown = path_;
+        QTimer::singleShot(300, this, [this, shown] {
+            if (path_ != shown) return;
+            slider_->setValue(0);
+            setPlaying(true);
+        });
     }
     if (r.info.times.empty()) r.info = info_;
     result_ = std::move(r);
