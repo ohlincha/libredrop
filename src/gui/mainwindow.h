@@ -179,6 +179,7 @@ private:
     void closeMeasureWindow();             // hidden, camera freed (kept: never deleted under a running callback)
     bool loginShown() const;
     QAction* autoOutAction_ = nullptr;
+    bool playWhenAnalysed_ = false;        // the example plays by itself once analysed
     bool handingOver_ = false;             // a stopped recording is being opened (between recording and analysing)
     class QStackedWidget* top_ = nullptr;
     QWidget* login_ = nullptr;             // ld::gui::LoginPage

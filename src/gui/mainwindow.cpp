@@ -890,6 +890,7 @@ void MainWindow::openExample() {
     liquid_->setCurrentIndex(0);   // water
     scale_->setValue(94.23);
     openFile(f);
+    playWhenAnalysed_ = true;
 }
 
 void MainWindow::open() {
@@ -1105,6 +1106,13 @@ void MainWindow::analysisDone() {
         reanalyse_ = false;
         if (!closing_) analyse();
         return;
+    }
+    if (playWhenAnalysed_) {   // the example: play the drop with its fitted outline
+        playWhenAnalysed_ = false;
+        QTimer::singleShot(300, this, [this] {
+            slider_->setValue(0);
+            setPlaying(true);
+        });
     }
     if (analysisPath_ != path_) return;   // (finished after another recording was opened)
     ld::VideoResult r = watcher_.result();
