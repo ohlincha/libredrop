@@ -3,6 +3,7 @@
 #include <QScreen>
 #include <QAbstractButton>
 #include <QApplication>
+#include <QSettings>
 #include <QDialog>
 #include <QTabWidget>
 #include <QIcon>
@@ -64,6 +65,13 @@ int main(int argc, char** argv) {
         }
         if (!qEnvironmentVariableIsSet("LIBREDROP_USER") && !qEnvironmentVariableIsSet("LIBREDROP_SHOT_SIGNIN"))
             qputenv("LIBREDROP_USER", "Guest");
+    }
+    // the tour chooses the simulated camera and its settings: in a throw-away place, never the user's own settings
+    std::unique_ptr<QTemporaryDir> tourSettings;
+    if (app.arguments().size() > 1 && app.arguments()[1] == QLatin1String("--tour")) {
+        tourSettings = std::make_unique<QTemporaryDir>();
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tourSettings->path());
     }
     Splash splash;
     splash.show();
