@@ -37,6 +37,9 @@ public:
     ~MainWindow() override;
     void openFile(const QString& path);
     void openExample();   // the built-in recording (water on glass)
+    // a demonstration: Measure on the simulated camera (glass), a drop recorded live, then its analysis played back
+    // from the moment it touches the surface
+    void runTour();
 
 protected:
     void closeEvent(QCloseEvent* e) override;
@@ -180,6 +183,8 @@ private:
     bool loginShown() const;
     QAction* autoOutAction_ = nullptr;
     bool playWhenAnalysed_ = false;        // the example plays by itself once analysed
+    bool touring_ = false;
+    bool tourReplay_ = false;              // the tour's recording: played from the contact once analysed
     bool handingOver_ = false;             // a stopped recording is being opened (between recording and analysing)
     class QStackedWidget* top_ = nullptr;
     QWidget* login_ = nullptr;             // ld::gui::LoginPage

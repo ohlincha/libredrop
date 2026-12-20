@@ -627,6 +627,11 @@ void MainWindow::openMeasure() {
             }
             if (open) {
                 openFile(path);
+                if (touring_) {   // the demonstration: its main window over the Measure window, then the playback
+                    tourReplay_ = watcher_.isRunning();
+                    measure_->hide();
+                    setWindowState(windowState() | Qt::WindowMaximized);
+                }
                 raise();
                 activateWindow();
             }
@@ -891,6 +896,25 @@ void MainWindow::openExample() {
     scale_->setValue(94.23);
     openFile(f);
     playWhenAnalysed_ = watcher_.isRunning();   // (not if the file could not be opened)
+    if (playWhenAnalysed_) setPlaying(true);   // the drop falls and spreads while it is analysed; the outline follows
+}
+
+void MainWindow::runTour() {
+    touring_ = true;
+    QSettings st;   // the simulated camera, live analysis on, the recording analysed when it stops
+    st.setValue(QStringLiteral("measure/camera"), QStringLiteral("synth:glass"));
+    st.setValue(QStringLiteral("measure/live2"), true);
+    st.setValue(QStringLiteral("measure/analyse"), true);
+    st.setValue(QStringLiteral("measure/maxSeconds"), 0);
+    openMeasure();
+    measure_->move(geometry().topLeft());   // on this window's screen
+    measure_->showMaximized();
+    QTimer::singleShot(400, measure_, [this] { measure_->setWindowState(measure_->windowState() | Qt::WindowMaximized); });
+    auto press = [this] {
+        if (auto* b = measure_->findChild<QAbstractButton*>(QStringLiteral("record")); b && b->isEnabled()) b->click();
+    };
+    QTimer::singleShot(800, this, press);    // record: the drop hangs, comes down at 3 s and spreads
+    QTimer::singleShot(13000, this, press);   // stop (the drop has spread for a few seconds): opened here and analysed
 }
 
 void MainWindow::open() {
@@ -1116,17 +1140,17 @@ void MainWindow::analysisDone() {
         statusBar()->showMessage(r.error == QLatin1String("cancelled") ? tr("Cancelled.") : tr("Not analysed: %1").arg(r.error));
         return;
     }
-    if (play) {   // the example, analysed: play the drop with its fitted outline (unless another file is open by then)
-        const QString shown = path_;
-        // from just before the drop touches the surface (it was seen hanging from the needle while analysing)
+    if (play && !playTimer_->isActive() && path_ == analysisPath_ && !closing_) {   // the example: played to its end once
+        slider_->setValue(0);
+        setPlaying(true);
+    }
+    if (tourReplay_ && path_ == analysisPath_ && !closing_) {   // the tour: from just before the drop touches the surface
+        tourReplay_ = false;
         int from = 0;
         if (!r.tracks.empty() && !r.tracks.front().points.empty())
             from = std::max(0, r.tracks.front().points.front().frame - 8);
-        QTimer::singleShot(300, this, [this, shown, from] {
-            if (path_ != shown || loginShown() || watcher_.isRunning() || closing_) return;
-            slider_->setValue(from);
-            setPlaying(true);
-        });
+        slider_->setValue(from);
+        setPlaying(true);
     }
     if (r.info.times.empty()) r.info = info_;
     result_ = std::move(r);

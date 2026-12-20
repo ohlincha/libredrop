@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
     // screenshots: signed in as Guest with a throw-away data folder, unless LIBREDROP_USER or LIBREDROP_SHOT_SIGNIN
     // (the sign-in page) is set
     std::unique_ptr<QTemporaryDir> shotData;
-    const bool example = app.arguments().size() > 1 && app.arguments()[1] == QLatin1String("--example");
+    const bool example = app.arguments().size() > 1 && (app.arguments()[1] == QLatin1String("--example") || app.arguments()[1] == QLatin1String("--tour"));
     if (!qEnvironmentVariable("LIBREDROP_SHOT").isEmpty() || example) {   // (the example: shown at once, as Guest)
         if (qEnvironmentVariable("LIBREDROP_DATA_ROOT").isEmpty()) {   // never the real users and usage log
             shotData = std::make_unique<QTemporaryDir>();
@@ -86,6 +86,7 @@ int main(int argc, char** argv) {
         }
         splash.finish(&w);
         if (args.size() > 1 && args[1] == QLatin1String("--example")) w.openExample();
+        else if (args.size() > 1 && args[1] == QLatin1String("--tour")) w.runTour();
         else if (args.size() > 1) w.openFile(args[1]);
     });
     // testing: LIBREDROP_SHOT=file.png[,seconds] saves a screenshot of the window after that time and quits
