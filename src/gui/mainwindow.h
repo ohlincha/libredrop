@@ -144,6 +144,7 @@ private:                 // widen the side panel so every table column shows
     QElapsedTimer playClock_;
     double playFrom_ = 0;
     void setPlaying(bool on);
+    void endTourSlow();
 
     QString path_;
     bool isImage_ = false;

@@ -448,6 +448,7 @@ void MainWindow::buildUi() {
         if (i >= last || t > frameTime(last)) {
             slider_->setValue(last);
             setPlaying(false);
+            endTourSlow();
             return;
         }
         if (i != slider_->value()) slider_->setValue(i);
@@ -953,7 +954,7 @@ void MainWindow::open() {
 void MainWindow::openFile(const QString& path) {
     playWhenAnalysed_ = false;
     tourReplay_ = false;   // (the tour sets it again after this)
-    tourNormalAt_ = -1;   // only the example plays by itself (openExample sets it after this)
+    endTourSlow();   // only the example plays by itself (openExample sets it after this)
     if (watcher_.isRunning()) {
         cancel();
         watcher_.waitForFinished();
@@ -1408,6 +1409,15 @@ void MainWindow::updatePlot() {
 double MainWindow::frameTime(int index) const {
     if (index < 0 || index >= int(info_.times.size())) return 0;
     return info_.times[std::size_t(index)] - info_.times[0];
+}
+
+// the tour's slowed replay given up (another file, or the end reached first): normal speed, the view on the drops
+void MainWindow::endTourSlow() {
+    if (tourNormalAt_ < 0) return;
+    tourNormalAt_ = -1;
+    view_->resetView();
+    const QSignalBlocker b(speed_);   // (no restart of a clock that has stopped)
+    speed_->setCurrentIndex(speed_->findData(1.0));
 }
 
 void MainWindow::setPlaying(bool on) {
