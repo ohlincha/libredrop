@@ -627,9 +627,10 @@ void MainWindow::openMeasure() {
             }
             if (open) {
                 openFile(path);
-                if (touring_) {   // the demonstration: its main window over the Measure window, then the playback
+                if (touring_) {   // the demonstration ends: Measure closed (its camera stops), then the playback here
+                    touring_ = false;
                     tourReplay_ = watcher_.isRunning();
-                    measure_->hide();
+                    QTimer::singleShot(0, measure_, [this] { measure_->close(); });   // (not from inside its own callback)
                     setWindowState(windowState() | Qt::WindowMaximized);
                 }
                 raise();
@@ -944,7 +945,8 @@ void MainWindow::open() {
 }
 
 void MainWindow::openFile(const QString& path) {
-    playWhenAnalysed_ = false;   // only the example plays by itself (openExample sets it after this)
+    playWhenAnalysed_ = false;
+    tourReplay_ = false;   // (the tour sets it again after this)   // only the example plays by itself (openExample sets it after this)
     if (watcher_.isRunning()) {
         cancel();
         watcher_.waitForFinished();
@@ -1156,17 +1158,13 @@ void MainWindow::analysisDone() {
         statusBar()->showMessage(r.error == QLatin1String("cancelled") ? tr("Cancelled.") : tr("Not analysed: %1").arg(r.error));
         return;
     }
-    if (play && !playTimer_->isActive() && path_ == analysisPath_ && !closing_) {   // the example: played to its end once
-        slider_->setValue(0);
-        setPlaying(true);
-    }
+    int playFrom = -1;   // played from this frame once the result is in place (below)
+    if (play && !playTimer_->isActive() && path_ == analysisPath_ && !closing_) playFrom = 0;   // the example: to its end once
     if (tourReplay_ && path_ == analysisPath_ && !closing_) {   // the tour: from just before the drop touches the surface
         tourReplay_ = false;
-        int from = 0;
+        playFrom = 0;
         if (!r.tracks.empty() && !r.tracks.front().points.empty())
-            from = std::max(0, r.tracks.front().points.front().frame - 8);
-        slider_->setValue(from);
-        setPlaying(true);
+            playFrom = std::max(0, r.tracks.front().points.front().frame - 8);
     }
     if (r.info.times.empty()) r.info = info_;
     result_ = std::move(r);
@@ -1193,8 +1191,12 @@ void MainWindow::analysisDone() {
     }
     updateTable();
     updatePlot();
-    // still at the start (often only the needle): show the first drop a second after it is free of the needle
-    if (slider_->value() == 0 && !result_.tracks.empty() && !isImage_) {
+    if (playFrom >= 0) {
+        slider_->setValue(playFrom);
+        showFrame(playFrom);
+        setPlaying(true);
+    } else if (slider_->value() == 0 && !result_.tracks.empty() && !isImage_) {
+        // still at the start (often only the needle): show the first drop a second after it is free of the needle
         const ld::DropTrack* longest = &result_.tracks.front();
         for (const ld::DropTrack& t : result_.tracks)
             if (t.points.size() > longest->points.size()) longest = &t;
