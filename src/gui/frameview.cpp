@@ -121,7 +121,10 @@ void FrameView::setFrame(const QImage& image, const std::optional<ld::Scene>& sc
     image_ = image;
     scene_ = scene;
     ids_ = ids;
-    if (newSize) mode_ = autoZoom_ ? Mode::Drops : Mode::Whole, view_ = {};
+    if (newSize) {   // a new file: the drops (a whole-frame view asked for, as in the tour's replay, stays)
+        if (mode_ != Mode::Whole) mode_ = autoZoom_ ? Mode::Drops : Mode::Whole;
+        view_ = {};
+    }
     updateAutoView();
     if (editBase_ && !basePlaced_) {
         placeBaseline(baseStart_);
