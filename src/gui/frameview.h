@@ -21,6 +21,7 @@ public:
     void setChosen(const QList<int>& ids);   // empty: all
     void setMessage(const QString& text);    // shown when there is no image
     void resetView();                        // back to the drops (new file)
+    void showWhole();                        // the whole frame
     void setAutoZoom(bool on);
     void setPxPerMm(double v);               // > 0: a scale bar in the corner
     // Baseline by hand: a line with two handles to drag (or drag the line to move it up/down). Starts on `start`

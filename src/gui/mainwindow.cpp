@@ -438,6 +438,12 @@ void MainWindow::buildUi() {
     connect(playTimer_, &QTimer::timeout, this, [this] {
         const double t = playFrom_ + playClock_.elapsed() / 1000.0 * speed_->currentData().toDouble();
         const int last = slider_->maximum();
+        if (tourNormalAt_ >= 0 && t > tourNormalAt_) {   // the tour: past the contact, normal speed on the drop
+            tourNormalAt_ = -1;
+            view_->resetView();
+            speed_->setCurrentIndex(speed_->findData(1.0));   // (restarts the clock from here)
+            return;
+        }
         const int i = frameAt(t);
         if (i >= last || t > frameTime(last)) {
             slider_->setValue(last);
@@ -946,7 +952,8 @@ void MainWindow::open() {
 
 void MainWindow::openFile(const QString& path) {
     playWhenAnalysed_ = false;
-    tourReplay_ = false;   // (the tour sets it again after this)   // only the example plays by itself (openExample sets it after this)
+    tourReplay_ = false;   // (the tour sets it again after this)
+    tourNormalAt_ = -1;   // only the example plays by itself (openExample sets it after this)
     if (watcher_.isRunning()) {
         cancel();
         watcher_.waitForFinished();
@@ -1160,11 +1167,12 @@ void MainWindow::analysisDone() {
     }
     int playFrom = -1;   // played from this frame once the result is in place (below)
     if (play && !playTimer_->isActive() && path_ == analysisPath_ && !closing_) playFrom = 0;   // the example: to its end once
-    if (tourReplay_ && path_ == analysisPath_ && !closing_) {   // the tour: from just before the drop touches the surface
+    double tourContact = -1;   // the tour: the drop coming down and touching, slowed and in the whole frame
+    if (tourReplay_ && path_ == analysisPath_ && !closing_) {
         tourReplay_ = false;
         playFrom = 0;
         if (!r.tracks.empty() && !r.tracks.front().points.empty())
-            playFrom = std::max(0, r.tracks.front().points.front().frame - 8);
+            tourContact = r.tracks.front().points.front().t;
     }
     if (r.info.times.empty()) r.info = info_;
     result_ = std::move(r);
@@ -1191,6 +1199,12 @@ void MainWindow::analysisDone() {
     }
     updateTable();
     updatePlot();
+    if (tourContact >= 0) {   // from 1.5 s before it touches, at 0.25×; at normal speed, zoomed to the drop, 1 s after
+        playFrom = frameAt(std::max(0.0, tourContact - 1.5));
+        tourNormalAt_ = tourContact + 1.0;
+        speed_->setCurrentIndex(speed_->findData(0.25));
+        view_->showWhole();
+    }
     if (playFrom >= 0) {
         slider_->setValue(playFrom);
         showFrame(playFrom);

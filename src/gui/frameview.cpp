@@ -179,6 +179,13 @@ void FrameView::setAutoZoom(bool on) {
     update();
 }
 
+void FrameView::showWhole() {
+    mode_ = Mode::Whole;
+    view_ = {};
+    updateAutoView();
+    update();
+}
+
 void FrameView::resetView() {
     mode_ = Mode::Drops;
     focusId_ = 0;

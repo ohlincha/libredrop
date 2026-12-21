@@ -184,6 +184,7 @@ private:
     QAction* autoOutAction_ = nullptr;
     bool playWhenAnalysed_ = false;        // the example plays by itself once analysed
     bool touring_ = false;
+    double tourNormalAt_ = -1;             // the tour's replay: back to normal speed (and the drop) at this time
     bool tourReplay_ = false;              // the tour's recording: played from the contact once analysed
     bool handingOver_ = false;             // a stopped recording is being opened (between recording and analysing)
     class QStackedWidget* top_ = nullptr;
