@@ -33,6 +33,7 @@ private slots:
         qputenv("LIBREDROP_FFMPEG_CAMERA", "lavfi:testsrc2");   // a camera that is always there (listed, never opened here)
     }
     void aCameraIsSelectedNotStarted() {
+        QSettings().remove("measure/camera");
         MainWindow w;
         w.show();
         QCOMPARE(menu(w)->itemText(0), QString("Files only"));
@@ -51,6 +52,7 @@ private slots:
         QVERIFY(!w.findChild<QPushButton*>("measure")->isEnabled());
     }
     void aCameraUsedBeforeIsSelected() {
+        QSettings().setValue("measure/camera", "ffmpeg:lavfi:testsrc2");
         MainWindow w;
         w.show();
         QTRY_COMPARE_WITH_TIMEOUT(menu(w)->key(), QString("ffmpeg:lavfi:testsrc2"), 10000);

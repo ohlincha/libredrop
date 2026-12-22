@@ -38,6 +38,7 @@ absorbing samples (separators).
 
 ## Measuring (live camera)
 
+Choose the camera (or the **Simulator**) in the menu at the top left; *Files only* is for recordings already made.
 *File ▸ Measure with the camera…* (Ctrl+M, or **Measure…** beside Analyse) opens the live view: the camera with
 the surface, each drop's outline and its angle found in every shown frame, so the stage, focus and light can be
 set before a drop goes on. Fill in sample, side, direction, liquid and volume; press **Record** (Ctrl+R) as the drop
@@ -59,8 +60,8 @@ and analysed.
 
 ## Simulator
 
-Without the instrument, or to see what the analysis does with a known answer: the Measure window's camera list has
-**Simulator** scenarios, drawn frame by frame with Young–Laplace drop shapes: a needle brings a hanging drop down,
+Without the instrument, or to see what the analysis does with a known answer: choose **Simulator** at the top left;
+the Measure window then has its scenarios, drawn frame by frame with Young–Laplace drop shapes: a needle brings a hanging drop down,
 it touches, spreads, soaks in (volume falling as √t with the contact line pinned) and disappears.
 
 | Scenario | Substrate |

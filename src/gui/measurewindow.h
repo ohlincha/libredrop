@@ -171,6 +171,7 @@ private:
     };
     QFutureWatcher<Preview> preview_;
     bool previewWanted_ = false;
+    int source_ = 0, previewSource_ = 0;                  // counts the cameras chosen; which one the preview is of
     QString chosenDir_;
     QString chosenKey_;                                   // the settings key chosenDir_ came from (the user's)
     QString recCamera_;                                   // the camera of the running recording

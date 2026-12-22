@@ -222,12 +222,15 @@ void MainWindow::buildUi() {
     bar->setMovable(false);
     bar->toggleViewAction()->setVisible(false);
     instrument_ = new InstrumentMenu({});
-    instrument_->opening = [this] { setCameras(ld::Camera::list(false)); };   // one plugged in meanwhile
+    const auto look = [this] {   // on its own thread: ffmpeg (Windows, macOS) takes a while to list them
+        if (!cameraWatcher_.isRunning()) cameraWatcher_.setFuture(QtConcurrent::run([] { return ld::Camera::list(false); }));
+    };
+    instrument_->opening = look;   // one plugged in meanwhile: the open list takes it up
     instrument_->chosen = [this](const QString& to, const QString&) {
         if (measure_ && measure_->isRecording()) return false;
         if (measure_ && measure_->isVisible()) {
-            if (to == InstrumentMenu::filesKey()) measure_->close();   // stops the camera
-            else measure_->useInstrument();
+            if (to == InstrumentMenu::simulatorKey()) measure_->useInstrument();
+            else measure_->close();   // stops the camera; Measure… starts the one chosen now
         }
         if (to != InstrumentMenu::filesKey() && to != InstrumentMenu::simulatorKey())
             QSettings().setValue(QStringLiteral("measure/camera"), to);
@@ -240,7 +243,7 @@ void MainWindow::buildUi() {
     connect(&cameraWatcher_, &QFutureWatcher<std::vector<ld::CameraInfo>>::finished, this, [this] {
         setCameras(cameraWatcher_.result());
     });
-    cameraWatcher_.setFuture(QtConcurrent::run([] { return ld::Camera::list(false); }));   // (Windows: ffmpeg lists them)
+    look();
 
     // left: frame and time slider
     view_ = new FrameView;

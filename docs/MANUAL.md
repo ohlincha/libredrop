@@ -255,8 +255,8 @@ double-click it to change it. *Export CSV…* writes every drop and the per-samp
 
 ## 9. Practising with the simulator
 
-No instrument needed. In the Measure window, pick a camera whose name starts with **Simulator:**, for example
-*Simulator: Flat separator, soaking* or *Simulator: Water on glass (reflection)*. A needle brings a drop down, it
+No instrument needed. Choose **Simulator** at the top left and press **Measure…**; the *Simulator* list there has, for
+example, *Flat separator, soaking* and *Water on glass (reflection)*. A needle brings a drop down, it
 touches, spreads and (on separators) soaks in, again and again. Everything works as with the real camera: set the
 scale from the needle, fill in the sample, Record and Stop, then analyse.
 

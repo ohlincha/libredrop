@@ -417,17 +417,19 @@ void MeasureWindow::openCameraSettings() {
     camSettings_->setEnabled(false);
     status_->setText(tr("Camera settings open: close them to go on"));
     auto* p = new QProcess(this);
-    connect(p, &QProcess::finished, this, [this, p] {
-        p->deleteLater();
+    const auto resume = [this, source = source_] {   // not when Measure was closed or another camera chosen meanwhile
         camSettings_->setEnabled(true);
-        startCamera();
+        if (isVisible() && source == source_) startCamera();
+    };
+    connect(p, &QProcess::finished, this, [p, resume] {
+        p->deleteLater();
+        resume();
     });
-    connect(p, &QProcess::errorOccurred, this, [this, p](QProcess::ProcessError e) {
+    connect(p, &QProcess::errorOccurred, this, [this, p, resume](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart) return;
         p->deleteLater();
-        camSettings_->setEnabled(true);
         status_->setText(tr("Cannot start ffmpeg (%1)").arg(ld::ffmpegProgram()));
-        startCamera();
+        resume();
     });
     p->start(ld::ffmpegProgram(), args);
 }
@@ -466,11 +468,15 @@ void MeasureWindow::useInstrument() {
     if (recording_) return;
     stopCamera();
     pending_.reset();
+    ++source_;                                            // a preview still being worked out belongs to the old one,
+    needleSeen_.clear(), needlePx_ = 0;                   // as does the scale from its needle
+    lastImage_ = {};
     camera_->clear();
     mode_->clear();
     const MeasureContext::Instrument in = ctx_.instrument ? ctx_.instrument() : MeasureContext::Instrument{};
     const QString testing = qEnvironmentVariable("LIBREDROP_CAMERA");
-    if (!testing.isEmpty()) {
+    const bool simulated = testing.startsWith(QLatin1String("synth:")) || testing.startsWith(QLatin1String("sim:"));
+    if (!testing.isEmpty() && (simulated || !in.simulator)) {   // (the simulator never opens a real camera)
         camera_->addItem(testing, testing);
     } else if (in.simulator) {
         for (const ld::SimSpec& p : ld::simPresets()) camera_->addItem(p.title, QStringLiteral("synth:") + p.name);
@@ -584,6 +590,7 @@ void MeasureWindow::frameReady() {
     const double scale = liveScale();
     const bool measureNeedle = needle_->value() > 0 && (!needleClock_.isValid() || needleClock_.elapsed() > 1000);
     if (measureNeedle) needleClock_.start();
+    previewSource_ = source_;
     preview_.setFuture(QtConcurrent::run([f = std::move(f), analyse, opts, scale, measureNeedle]() {
         Preview p;
         p.image = QImage::fromData(f.jpeg, "JPEG").convertToFormat(QImage::Format_Grayscale8);
@@ -608,6 +615,7 @@ void MeasureWindow::frameReady() {
 }
 
 void MeasureWindow::previewDone() {
+    if (previewSource_ != source_) return;
     const Preview p = preview_.result();
     if (!p.image.isNull()) {
         QList<int> ids;
