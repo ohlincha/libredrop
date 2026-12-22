@@ -78,6 +78,12 @@ private:
 };
 
 struct MeasureContext {
+    struct Instrument {
+        QString id, name;                                            // a camera (empty: none)
+        bool simulator = false;
+    };
+    std::function<Instrument()> instrument;                          // the main window's instrument menu
+    std::function<void(bool on)> recording;                          // a recording started or ended
     std::function<ld::SceneOptions(int frameWidth)> sceneOptions;   // scale and liquid from the main window
     std::function<QString()> recordingsDir;                          // the project's recordings/ ("" without a project)
     std::function<QStringList()> samples;                            // sample names in the project
@@ -99,7 +105,7 @@ public:
     MeasureWindow(MeasureContext ctx, QWidget* parent = nullptr);
     ~MeasureWindow() override;
     void refreshSamples();
-    void listCameras();                                   // and start the first (or last used)
+    void useInstrument();                                 // the camera or simulator chosen in the main window: live
     bool isRecording() const { return recording_; }
     QString folderKey() const { return ctx_.folderKey ? ctx_.folderKey() : QStringLiteral("measure/folder"); }
 
@@ -122,7 +128,8 @@ private:
 
     MeasureContext ctx_;
     FrameView* view_ = nullptr;
-    QComboBox* camera_ = nullptr;
+    QComboBox* camera_ = nullptr;                         // the camera (hidden, its name shown) or the simulator's scenarios
+    QLabel *cameraName_ = nullptr, *cameraLabel_ = nullptr;
     QComboBox* mode_ = nullptr;
     QDoubleSpinBox* exposure_ = nullptr;
     QPushButton* camSettings_ = nullptr;

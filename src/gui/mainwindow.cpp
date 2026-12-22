@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 
 #include "comparedialog.h"
+#include "instrumentmenu.h"
 #include "library.h"
 #include "manualwindow.h"
 
@@ -57,6 +58,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QToolBar>
 #include <QtConcurrent>
 #include <algorithm>
 #include <cmath>
@@ -127,7 +129,7 @@ MainWindow::~MainWindow() { qApp->removeEventFilter(this); }
 
 void MainWindow::buildUi() {
     QMenu* file = menuBar()->addMenu(tr("&File"));
-    file->addAction(tr("&Measure with the camera…"), QKeySequence(tr("Ctrl+M")), this, &MainWindow::openMeasure);
+    measureAction_ = file->addAction(tr("&Measure with the camera…"), QKeySequence(tr("Ctrl+M")), this, &MainWindow::openMeasure);
     file->addSeparator();
     file->addAction(tr("&Open video or image…"), QKeySequence::Open, this, &MainWindow::open);
     file->addSeparator();
@@ -213,6 +215,32 @@ void MainWindow::buildUi() {
                               "<p>Tested with: Ossila contact angle goniometer (water on glass and tape).</p>")
                                .arg(QStringLiteral(LIBREDROP_VERSION)));
     });
+
+    // the instrument menu at the top left, above everything
+    auto* bar = new QToolBar(tr("Instrument"));
+    bar->setObjectName(QStringLiteral("instrumentBar"));
+    bar->setMovable(false);
+    bar->toggleViewAction()->setVisible(false);
+    instrument_ = new InstrumentMenu({});
+    instrument_->opening = [this] { setCameras(ld::Camera::list(false)); };   // one plugged in meanwhile
+    instrument_->chosen = [this](const QString& to, const QString&) {
+        if (measure_ && measure_->isRecording()) return false;
+        if (measure_ && measure_->isVisible()) {
+            if (to == InstrumentMenu::filesKey()) measure_->close();   // stops the camera
+            else measure_->useInstrument();
+        }
+        if (to != InstrumentMenu::filesKey() && to != InstrumentMenu::simulatorKey())
+            QSettings().setValue(QStringLiteral("measure/camera"), to);
+        updateInstrument();
+        return true;
+    };
+    bar->addWidget(instrument_);
+    addToolBar(Qt::TopToolBarArea, bar);
+    instrumentBar_ = bar;
+    connect(&cameraWatcher_, &QFutureWatcher<std::vector<ld::CameraInfo>>::finished, this, [this] {
+        setCameras(cameraWatcher_.result());
+    });
+    cameraWatcher_.setFuture(QtConcurrent::run([] { return ld::Camera::list(false); }));   // (Windows: ffmpeg lists them)
 
     // left: frame and time slider
     view_ = new FrameView;
@@ -331,7 +359,9 @@ void MainWindow::buildUi() {
     measure->setObjectName(QStringLiteral("measure"));
     measure->setToolTip(tr("Live camera: record a drop (Ctrl+M)"));
     connect(measure, &QPushButton::clicked, this, &MainWindow::openMeasure);
+    measureButton_ = measure;
     ar->addWidget(measure);
+    updateInstrument();
     ar->addWidget(analyseButton_);
     ar->addWidget(progress_, 1);
     form->addRow(ar);
@@ -597,9 +627,41 @@ void MainWindow::scaleFromNeedle() {
     setScaleSource(tr("from the needle: %1 px = %2 mm").arg(px, 0, 'f', 1).arg(mm));
 }
 
+// The cameras found: listed in the instrument menu, the one used before selected (another may be a webcam), never started.
+void MainWindow::setCameras(const std::vector<ld::CameraInfo>& cameras) {
+    QList<QPair<QString, QString>> items;
+    QString found;
+    const QString last = QSettings().value(QStringLiteral("measure/camera")).toString();
+    for (const ld::CameraInfo& c : cameras) {
+        items << qMakePair(c.id, c.name);
+        if (c.id == last) found = c.id;
+    }
+    instrument_->setInstruments(items);
+    instrument_->setDetected(found);
+    updateInstrument();
+}
+
+void MainWindow::useSimulator() { instrument_->choose(InstrumentMenu::simulatorKey()); }
+
+void MainWindow::updateInstrument() {
+    const bool files = instrument_->filesOnly();
+    instrument_->setEnabled(!(measure_ && measure_->isRecording()));
+    measureAction_->setEnabled(!files);
+    measureButton_->setEnabled(!files);
+    measureButton_->setToolTip(files ? tr("Choose a camera or the simulator at the top left") : tr("Live camera: record a drop (Ctrl+M)"));
+}
+
 void MainWindow::openMeasure() {
+    if (instrument_->filesOnly()) return;
     if (!measure_) {
         MeasureContext c;
+        c.instrument = [this] {
+            MeasureContext::Instrument in;
+            in.simulator = instrument_->simulator();
+            if (!in.simulator && !instrument_->filesOnly()) in.id = instrument_->key(), in.name = instrument_->currentText();
+            return in;
+        };
+        c.recording = [this](bool) { QTimer::singleShot(0, this, &MainWindow::updateInstrument); };
         c.sceneOptions = [this](int w) {
             ld::SceneOptions o;
             double sc = defaultScale(w);
@@ -665,7 +727,7 @@ void MainWindow::openMeasure() {
         measure_->refreshSamples();
         if (measure_->isHidden()) {
             measure_->show();
-            measure_->listCameras();
+            measure_->useInstrument();
         }
     }
     measure_->raise();
@@ -910,10 +972,11 @@ void MainWindow::openExample() {
 void MainWindow::runTour() {
     touring_ = true;
     QSettings st;   // the simulated camera, live analysis on, the recording analysed when it stops
-    st.setValue(QStringLiteral("measure/camera"), QStringLiteral("synth:glass"));
+    st.setValue(QStringLiteral("measure/scenario"), QStringLiteral("synth:glass"));
     st.setValue(QStringLiteral("measure/live2"), true);
     st.setValue(QStringLiteral("measure/analyse"), true);
     st.setValue(QStringLiteral("measure/maxSeconds"), 0);
+    useSimulator();
     openMeasure();
     measure_->move(geometry().topLeft());   // on this window's screen
     measure_->showMaximized();

@@ -140,7 +140,7 @@ int main(int argc, char** argv) {
         // LIBREDROP_MEASURE=a,b: open Measure; record from a to b seconds (if given); screenshot that window
         const QString meas = qEnvironmentVariable("LIBREDROP_MEASURE");
         if (!meas.isEmpty()) {
-            QTimer::singleShot(200, &w, [&w] { w.openMeasure(); });
+            QTimer::singleShot(200, &w, [&w] { w.useSimulator(); w.openMeasure(); });
             const QStringList ab = meas.split(QLatin1Char(','));
             for (int k = 0; k < 2 && ab.size() == 2; ++k)
                 QTimer::singleShot(int(ab[k].toDouble() * 1000), &w, [&w] {

@@ -38,6 +38,7 @@
 #include <cmath>
 
 #include "core/image.h"
+#include "core/simulate.h"
 #include "frameview.h"
 #include "needle.h"
 
@@ -195,12 +196,11 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     QSettings st;
 
     view_ = new FrameView;
-    view_->setMessage(tr("Choose a camera"));
     view_->setAutoZoom(false);   // the whole frame, steady; wheel/drag to look closer, double-click for all of it
 
     camera_ = new QComboBox;
-    auto* refresh = new QPushButton(tr("Search again"));
-    refresh->setToolTip(tr("List the cameras again (after plugging one in)"));
+    camera_->setObjectName(QStringLiteral("scenario"));
+    cameraName_ = new QLabel;
     mode_ = new QComboBox;
     exposure_ = new QDoubleSpinBox;
     exposure_->setRange(0.1, 500);
@@ -220,8 +220,9 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     camera_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     camera_->setMinimumContentsLength(16);
     camRow->addWidget(camera_, 1);
-    camRow->addWidget(refresh);
-    camForm->addRow(tr("Camera"), camRow);
+    camRow->addWidget(cameraName_, 1);
+    cameraLabel_ = new QLabel(tr("Camera"));
+    camForm->addRow(cameraLabel_, camRow);
     camForm->addRow(tr("Size and rate"), mode_);
     camSettings_ = new QPushButton(tr("Camera settings…"));
     camSettings_->setToolTip(tr("<p>Open the camera's own settings. Goniometer: exposure −8 (3.9 ms), gain 0, gamma 72, "
@@ -362,7 +363,6 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     resize(1300, 760);
     restoreGeometry(st.value(QStringLiteral("measure/geometry")).toByteArray());
 
-    connect(refresh, &QPushButton::clicked, this, &MeasureWindow::listCameras);
     connect(camera_, &QComboBox::activated, this, &MeasureWindow::cameraChosen);
     connect(mode_, &QComboBox::activated, this, &MeasureWindow::startCamera);
     connect(exposure_, &QDoubleSpinBox::valueChanged, this, [this](double ms) {
@@ -380,7 +380,7 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
 
     refreshSamples();
     updateName();
-    listCameras();
+    useInstrument();
 }
 
 QString MeasureWindow::baseName(const QDateTime& when) const {
@@ -461,18 +461,33 @@ QString MeasureWindow::outputDir() const {
                            : QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("LibreDrop"));
 }
 
-void MeasureWindow::listCameras() {
+// The camera chosen in the main window's instrument menu, or the simulator with its scenarios to choose from here.
+void MeasureWindow::useInstrument() {
     if (recording_) return;
     stopCamera();
+    pending_.reset();
     camera_->clear();
-    for (const ld::CameraInfo& c : ld::Camera::list()) camera_->addItem(c.name, c.id);
-    QString last = QSettings().value(QStringLiteral("measure/camera")).toString();
-    if (qEnvironmentVariableIsSet("LIBREDROP_CAMERA")) last = qEnvironmentVariable("LIBREDROP_CAMERA");   // testing
-    int i = camera_->findData(last);
-    if (i < 0) i = 0;   // the first real camera (the demo is last)
-    camera_->setCurrentIndex(i);
+    mode_->clear();
+    const MeasureContext::Instrument in = ctx_.instrument ? ctx_.instrument() : MeasureContext::Instrument{};
+    const QString testing = qEnvironmentVariable("LIBREDROP_CAMERA");
+    if (!testing.isEmpty()) {
+        camera_->addItem(testing, testing);
+    } else if (in.simulator) {
+        for (const ld::SimSpec& p : ld::simPresets()) camera_->addItem(p.title, QStringLiteral("synth:") + p.name);
+        if (QFile::exists(ld::Camera::demoId().mid(4))) camera_->addItem(tr("Example recording (water on glass)"), ld::Camera::demoId());
+        camera_->setCurrentIndex(std::max(0, camera_->findData(QSettings().value(QStringLiteral("measure/scenario")).toString())));
+    } else if (!in.id.isEmpty()) {
+        camera_->addItem(in.name, in.id);
+    }
+    const bool scenarios = camera_->count() > 1;
+    camera_->setVisible(scenarios);
+    cameraName_->setVisible(!scenarios);
+    cameraLabel_->setText(scenarios ? tr("Simulator") : tr("Camera"));
+    cameraName_->setText(camera_->count() ? camera_->itemText(0) : tr("none"));
     if (camera_->count() == 0) {
-        view_->setMessage(tr("No camera found"));
+        view_->setFrame({}, std::nullopt, {});
+        view_->setMessage(tr("Choose a camera or the simulator at the top left of the main window."));
+        record_->setEnabled(false);
         return;
     }
     cameraChosen();
@@ -691,6 +706,7 @@ void MeasureWindow::record() {
     }
 
     recording_ = true;
+    if (ctx_.recording) ctx_.recording(true);
     recCamera_ = thread_->cameraName();
     for (QWidget* w : std::initializer_list<QWidget*>{camera_, mode_, sample_, side_, direction_, liquid_, volume_, control_, note_, maxSeconds_, folderButton_, name_})
         w->setEnabled(false);
@@ -704,6 +720,7 @@ void MeasureWindow::record() {
 
 void MeasureWindow::recordingStopped(const QString& path, int frames, double seconds, double fps, int dropped, const QString& error) {
     recording_ = false;
+    if (ctx_.recording) ctx_.recording(false);
     if (ctx_.logged) ctx_.logged(path, sample_->currentText(), recCamera_, frames, seconds, dropped, error);
     for (QWidget* w : std::initializer_list<QWidget*>{camera_, mode_, sample_, side_, direction_, liquid_, volume_, control_, note_, maxSeconds_, folderButton_, name_})
         w->setEnabled(true);
@@ -746,7 +763,8 @@ void MeasureWindow::recordingStopped(const QString& path, int frames, double sec
 
 void MeasureWindow::saveSettings() const {
     QSettings st;
-    st.setValue(QStringLiteral("measure/camera"), camera_->currentData());
+    const QString id = camera_->currentData().toString();   // (the camera: the main window keeps it)
+    if (id.startsWith(QLatin1String("synth:")) || id == ld::Camera::demoId()) st.setValue(QStringLiteral("measure/scenario"), id);
     if (mode_->count()) st.setValue(QStringLiteral("measure/mode/") + camera_->currentData().toString(), mode_->currentText());
     st.setValue(QStringLiteral("measure/exposureMs"), exposure_->value());
     st.setValue(QStringLiteral("measure/live2"), live_->isChecked());

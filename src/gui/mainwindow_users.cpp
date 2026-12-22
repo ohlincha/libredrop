@@ -28,6 +28,7 @@
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTimer>
+#include <QToolBar>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -79,6 +80,7 @@ void MainWindow::buildUsers(QMenu* file, QAction* before) {
     top_->addWidget(main);
     top_->addWidget(login);
     setCentralWidget(top_);
+    connect(top_, &QStackedWidget::currentChanged, this, [this] { instrumentBar_->setVisible(!loginShown()); });   // with the content
     recorder_ = new UsageRecorder(this);
     connect(login, &LoginPage::signIn, this, &MainWindow::signIn);
 

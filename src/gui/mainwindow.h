@@ -11,6 +11,7 @@
 #include <atomic>
 #include <memory>
 
+#include "core/camera.h"
 #include "core/project.h"
 #include "core/thermo.h"
 #include "core/report.h"
@@ -77,6 +78,13 @@ private:
     QTreeWidget* soakTable_ = nullptr;
     class CompareDialog* compare_ = nullptr;
     class MeasureWindow* measure_ = nullptr;
+    class InstrumentMenu* instrument_ = nullptr;   // top left: files only, the cameras found, or the simulator
+    class QToolBar* instrumentBar_ = nullptr;
+    QAction* measureAction_ = nullptr;
+    class QPushButton* measureButton_ = nullptr;
+    QFutureWatcher<std::vector<ld::CameraInfo>> cameraWatcher_;
+    void setCameras(const std::vector<ld::CameraInfo>& cameras);
+    void updateInstrument();
     class LibraryPanel* library_ = nullptr;
     // room conditions from an attached USB thermometer (status bar; logged into the open project)
     QLabel* conditions_ = nullptr;
@@ -106,7 +114,8 @@ private:
 public:
     void openCompare(const QStringList& files, const QStringList& samples = {});   // Compare samples (with these added)
     bool openProject(const QString& dir);
-    void openMeasure();   // the live camera and recording
+    void openMeasure();   // the live camera and recording (nothing with Files only)
+    void useSimulator();  // the instrument menu on Simulator (demonstrations, screenshots)
     void scaleFromNeedle();   // the open recording's needle (measured) / the needle diameter -> scale
     void openManual();        // Help ▸ Manual
 private:                 // widen the side panel so every table column shows

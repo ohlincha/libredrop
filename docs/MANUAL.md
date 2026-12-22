@@ -58,12 +58,13 @@ The menus: **File** (measure, open, export, compare samples), **Project** (a fol
 
 ## 3. Measuring with the camera
 
-Open **File ▸ Measure with the camera…** (Ctrl+M), or press **Measure…** in the main window.
+Choose the camera, or the **Simulator**, in the menu at the top left of the main window (*Files only*: opening and
+analysing recordings). Then open **File ▸ Measure with the camera…** (Ctrl+M), or press **Measure…**.
 
 ![The settings in the Measure window (here with the simulator as camera)](manual-measure.png)
 
-1. **Camera.** Choose the goniometer camera in the *Camera* list (press *Search again* if you plugged it in after
-   opening the window). *Size and rate*: 640 × 480 (the camera says 120 fps; it delivers about 99) for liquids that soak in within a second or two,
+1. **Camera.** The one chosen in the main window (a camera plugged in later appears when its menu is opened); with
+   the simulator, choose what it shows. *Size and rate*: 640 × 480 (the camera says 120 fps; it delivers about 99) for liquids that soak in within a second or two,
    otherwise the larger size. The goniometer camera gets the goniometer settings; exposure 3.9 ms is right with the
    backlight on. If the image is too dark, raise the *Exposure*; the window warns about a black or white image.
 2. **Scale.** Enter the needle's **outer diameter** under *Needle Ø* (once; the lab's needle is **0.4745 mm**).
@@ -279,7 +280,7 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 | Problem | What to do |
 |---|---|
 | The live image is **black** | Backlight on? Lens cap off? Otherwise raise the exposure. A **white** image: lower it. |
-| **No camera found** | Plug the camera in and press *Search again*. Windows and macOS: is another program (another camera program, a video call) using the camera? macOS: allow LibreDrop in System Settings ▸ Privacy & Security ▸ Camera. |
+| **No camera found** | Plug the camera in and open the menu at the top left again. Windows and macOS: is another program (another camera program, a video call) using the camera? macOS: allow LibreDrop in System Settings ▸ Privacy & Security ▸ Camera. |
 | The camera runs slower than its rate | The exposure is longer than one frame: shorten it. The real frame times are recorded, so results are not affected. |
 | **"no drop on a surface"** / **"surface not found"** | The surface must be visible as a straight edge across the image (or, on glass, the drop's reflection). Check backlight and focus; mount the sample flat with a straight edge. Or set the baseline by hand (*Baseline: set by hand*). |
 | Angle looks wrong | Step to the frame and look: does the outline follow the drop, is the dashed line on the surface? If not, set the baseline by hand. Read the checks below the table. Untick drops that are not real. |
