@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDirIterator>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -53,6 +54,7 @@ private slots:
     }
     void aCameraUsedBeforeIsSelected() {
         QSettings().setValue("measure/camera", "ffmpeg:lavfi:testsrc2");
+        const auto tidy = qScopeGuard([] { QSettings().remove("measure/camera"); });
         MainWindow w;
         w.show();
         QTRY_COMPARE_WITH_TIMEOUT(menu(w)->key(), QString("ffmpeg:lavfi:testsrc2"), 10000);

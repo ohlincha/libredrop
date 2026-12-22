@@ -165,6 +165,13 @@ void CameraThread::run() {
         QString e2;
         rec_.stop(&e2);
         emit recordingStopped(rec_.path(), rec_.frames(), rec_.duration(), rec_.fps(), rec_.dropped(), e2);
+    } else {
+        bool never = false;   // asked for and closed before the first frame of it
+        {
+            std::lock_guard<std::mutex> l(m_);
+            std::swap(never, wantStart_);
+        }
+        if (never) emit recordingStopped({}, 0, 0, 0, 0, tr("cancelled"));
     }
     cam_->stop();
 }
@@ -468,9 +475,6 @@ void MeasureWindow::useInstrument() {
     if (recording_) return;
     stopCamera();
     pending_.reset();
-    ++source_;                                            // a preview still being worked out belongs to the old one,
-    needleSeen_.clear(), needlePx_ = 0;                   // as does the scale from its needle
-    lastImage_ = {};
     camera_->clear();
     mode_->clear();
     const MeasureContext::Instrument in = ctx_.instrument ? ctx_.instrument() : MeasureContext::Instrument{};
@@ -491,6 +495,9 @@ void MeasureWindow::useInstrument() {
     cameraLabel_->setText(scenarios ? tr("Simulator") : tr("Camera"));
     cameraName_->setText(camera_->count() ? camera_->itemText(0) : tr("none"));
     if (camera_->count() == 0) {
+        ++source_;
+        readout_->clear();
+        camSettings_->hide();
         view_->setFrame({}, std::nullopt, {});
         view_->setMessage(tr("Choose a camera or the simulator at the top left of the main window."));
         record_->setEnabled(false);
@@ -502,6 +509,12 @@ void MeasureWindow::useInstrument() {
 void MeasureWindow::cameraChosen() {
     if (recording_) return;
     stopCamera();
+    ++source_;                                            // a preview still being worked out belongs to the old one,
+    needleSeen_.clear(), needlePx_ = 0;                   // as do the scale from its needle and the readings
+    lastImage_ = {};
+    readout_->clear();
+    camSettings_->hide();
+    showScale();
     mode_->clear();
     QString err;
     pending_ = ld::Camera::open(camera_->currentData().toString(), &err);
@@ -540,9 +553,11 @@ void MeasureWindow::startCamera() {
     }
     const QVariantList v = mode_->currentData().toList();
     const ld::CameraMode m{v.value(0).toInt(), v.value(1).toInt(), v.value(2).toDouble()};
+    failed_ = false;
     thread_ = new CameraThread(std::move(pending_), m, std::max(1, int(std::lround(exposure_->value() * 10))), kPreSeconds);
     connect(thread_, &CameraThread::frameReady, this, &MeasureWindow::frameReady, Qt::QueuedConnection);
     connect(thread_, &CameraThread::failed, this, [this](const QString& e) {
+        failed_ = true;
         status_->setText(tr("Camera stopped: %1").arg(e));
         status_->setProperty("state", "todo");
         status_->style()->polish(status_);
@@ -793,7 +808,7 @@ void MeasureWindow::closeEvent(QCloseEvent* e) {
             e->ignore();
             return;
         }
-        thread_->stopRecording();
+        if (thread_) thread_->stopRecording();
         // the thread finishes the file when it stops
     }
     saveSettings();

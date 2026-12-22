@@ -58,6 +58,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <QAbstractItemView>
 #include <QToolBar>
 #include <QtConcurrent>
 #include <algorithm>
@@ -196,7 +197,7 @@ void MainWindow::buildUi() {
             "<p><b>2. Glass first</b> (once per liquid and day): record a drop of the liquid on a clean glass slide for "
             "as long as you will record on the separators. Open it, analyse, then Soaking tab ▸ <i>Use as glass "
             "reference</i>: the evaporation correction for that liquid.</p>"
-            "<p>Record with <i>File ▸ Measure with the camera…</i> (Ctrl+M): fill in sample and liquid, press Record as the "
+            "<p>Choose the camera at the top left. Record with <i>File ▸ Measure with the camera…</i> (Ctrl+M): fill in sample and liquid, press Record as the "
             "drop touches, Stop when it has settled or soaked in.</p>"
             "<p><b>3. Separators</b>: record each sample (3 drops or more; both sides and both directions, MD and CD, if "
             "they may differ). 640×480 at 120 fps for liquids that soak in within a second or two.</p>"
@@ -639,8 +640,14 @@ void MainWindow::setCameras(const std::vector<ld::CameraInfo>& cameras) {
         items << qMakePair(c.id, c.name);
         if (c.id == last) found = c.id;
     }
+    const bool open = measure_ && measure_->isVisible();   // (a live view keeps its camera in the menu)
+    if (found.isEmpty() && !open) instrument_->setDetected({});   // the one selected before is gone
+    QStringList before, after;
+    for (int i = 0; i < instrument_->count(); ++i) before << instrument_->itemData(i).toString();
     instrument_->setInstruments(items);
-    instrument_->setDetected(found);
+    for (int i = 0; i < instrument_->count(); ++i) after << instrument_->itemData(i).toString();
+    if (!found.isEmpty() && !open && !instrument_->view()->isVisible()) instrument_->setDetected(found);
+    if (before != after) instrument_->reopen();
     updateInstrument();
 }
 
@@ -656,6 +663,7 @@ void MainWindow::updateInstrument() {
 
 void MainWindow::openMeasure() {
     if (instrument_->filesOnly()) return;
+    instrument_->select(instrument_->key());   // the user's choice from here on, also if it was preselected
     if (!measure_) {
         MeasureContext c;
         c.instrument = [this] {
@@ -728,10 +736,9 @@ void MainWindow::openMeasure() {
         measure_->show();
     } else {
         measure_->refreshSamples();
-        if (measure_->isHidden()) {
-            measure_->show();
-            measure_->useInstrument();
-        }
+        const bool hidden = measure_->isHidden();
+        if (hidden) measure_->show();
+        if (hidden || !measure_->isLive()) measure_->useInstrument();   // (also again after a camera that failed)
     }
     measure_->raise();
     measure_->activateWindow();

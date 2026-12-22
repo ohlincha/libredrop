@@ -45,6 +45,7 @@ Start **LibreDrop** from the applications menu. To try it without the instrument
 
 | Part | What it is |
 |---|---|
+| **Instrument menu** (top left) | *Files only*, the camera, or the **Simulator**. |
 | **Image** (left) | The frame shown, with the surface (dashed line), each drop's outline, contact points, tangents and angle. Wheel: zoom; drag: move; click a drop: zoom to it; double-click: whole frame. |
 | **Play bar** (bottom left) | Play/pause (Space), speed, and the slider to step through the video. |
 | **Measurement** (top right) | Scale (px/mm), liquid, which frames to measure, soaking times and evaporation. **Measure…** opens the camera, **Analyse** measures the open recording again. |

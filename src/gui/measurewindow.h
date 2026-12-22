@@ -107,6 +107,7 @@ public:
     void refreshSamples();
     void useInstrument();                                 // the camera or simulator chosen in the main window: live
     bool isRecording() const { return recording_; }
+    bool isLive() const { return thread_ && !failed_; }   // a camera is running
     QString folderKey() const { return ctx_.folderKey ? ctx_.folderKey() : QStringLiteral("measure/folder"); }
 
 protected:
@@ -163,6 +164,7 @@ private:
     std::unique_ptr<ld::Camera> pending_;                 // opened, modes listed, not yet streaming
     CameraThread* thread_ = nullptr;
     bool recording_ = false;
+    bool failed_ = false;                                 // the camera stopped by itself
     struct Preview {
         QImage image;
         std::optional<ld::Scene> scene;
