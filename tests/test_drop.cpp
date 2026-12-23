@@ -134,7 +134,7 @@ private slots:
         QVERIFY(std::abs(a.heightPx - h) < 1.0);
     }
 
-    // real frames from the Ossila goniometer (2026-11-24, beryllium): water on a glass slide and on Scotch tape,
+    // real frames from the Ossila goniometer (2026-11-24): water on a glass slide and on Scotch tape,
     // backlit, the surface bright with the drop's reflection below it (no dark substrate)
     void realReflection_data() {
         QTest::addColumn<QString>("file");

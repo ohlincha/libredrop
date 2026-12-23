@@ -1,4 +1,4 @@
-// Real goniometer frames (2026-11-25, Ossila camera at 1920x1080, beryllium): the cases that went wrong once, as
+// Real goniometer frames (2026-11-25, Ossila camera at 1920x1080): the cases that went wrong once, as
 // regression tests. The whole recordings are in testdata/real (not in git; see testdata/README.md).
 //   glass_*            water on a glass slide (reflection). 16.09 s: a speck inside the drop's columns once split it
 //                      in two and the drop was rejected as "at the image edge" (gaps in the curves).

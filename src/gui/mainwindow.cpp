@@ -83,7 +83,7 @@ const Liquid kLiquids[] = {
     {"1 M LiPF6 in EC:DMC 1:1 (LP30)", 1303, 29.4},
 };
 
-// px/mm of the Ossila camera per frame width, from the 10 mm calibration sphere (knowledge/camera-scale.md)
+// px/mm of the Ossila camera per frame width, from the 10 mm calibration sphere
 double defaultScale(int width) {
     if (width == 1920) return 94.23;
     if (width == 1280) return 108.0;

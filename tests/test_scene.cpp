@@ -49,7 +49,7 @@ private slots:
     void realFrames_data() {
         QTest::addColumn<QString>("file");
         QTest::addColumn<QList<double>>("angles");   // measurable drops, left to right
-        // by hand (circle fits on the full frames, see knowledge/first-recordings.md)
+        // by hand (circle fits on the full frames)
         QTest::newRow("tape") << "scene_tape_90_61.png" << QList<double>{90.0, 61.0};
         QTest::newRow("glass") << "scene_glass_29_21.png" << QList<double>{28.5, 20.7};
         QTest::newRow("needle above") << "scene_glass_needle_18.png" << QList<double>{17.5};
@@ -195,7 +195,7 @@ private slots:
 
     // written by LibreDrop, read without ffmpeg, frame times kept, same angles. (Synthetic edges are much sharper
     // than real ones, 0.8 px against 4-8 px, so JPEG ringing matters more here: quality 80 already moves the 40°
-    // drop by 3°, while real recordings agree within 0.1° down to quality 60; knowledge/video.md.)
+    // drop by 3°, while real recordings agree within 0.1° down to quality 60.)
     void mjpegRoundTrip() {
         const GrayImage a = reflected(40, 160, 700), b = reflected(100, 100, 700);
         QTemporaryDir dir;
