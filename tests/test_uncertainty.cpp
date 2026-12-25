@@ -8,6 +8,7 @@
 #include <random>
 #include <thread>
 
+#include "noise.h"
 #include "core/drop.h"
 #include "core/image.h"
 #include "core/younglaplace.h"
@@ -70,7 +71,7 @@ GrayImage draw(const Drawn& s, int seed) {
         return s.shadow > 0 ? std::min(g, 20 + std::max(0.0, g - 20) * std::clamp((std::abs(u) - w[0]) / s.shadow + 0.7, 0.0, 1.0)) : g;
     };
     std::mt19937 rng(unsigned(seed) * 31u + 5u);
-    std::normal_distribution<double> n(0, s.noise);
+    Normal n(0, s.noise);
     GrayImage im(640, 480);
     for (int y = 0; y < im.h; ++y)
         for (int x = 0; x < im.w; ++x) {

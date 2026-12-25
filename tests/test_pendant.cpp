@@ -3,6 +3,7 @@
 #include <cmath>
 #include <random>
 
+#include "noise.h"
 #include "core/image.h"
 #include "core/pendant.h"
 #include "core/younglaplace.h"
@@ -25,7 +26,7 @@ GrayImage pendant(double beta, double b, double neck, double* needleW, double* t
     *needleW = 2 * rNeedle, *tipY = yA - zTip * b, *apexY = yA;
     GrayImage im(w, h, 220);
     std::mt19937 rng(7);
-    std::normal_distribution<float> noise(0, 1.5f);
+    Normal noise(0, 1.5f);
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
             int dark = 0;
@@ -41,7 +42,7 @@ GrayImage pendant(double beta, double b, double neck, double* needleW, double* t
                     }
                     dark += std::abs(px - x0) <= half;
                 }
-            im.at(x, y) = float(220 - (220 - 25) * dark / 16.0) + noise(rng);
+            im.at(x, y) = float(220 - (220 - 25) * dark / 16.0 + noise(rng));
         }
     return im;
 }

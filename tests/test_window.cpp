@@ -101,9 +101,9 @@ private slots:
             qunsetenv("LIBREDROP_CAMERA");
             return text;
         };
-        QCOMPARE(shown(380, 0), QString("The drop will not reach the sample: raise the sample by about 2 mm."));
+        QCOMPARE(shown(380, 0), QString("Drop will not reach the sample. Raise the sample by about 2 mm."));
         QVERIFY2(shown(170, 0).startsWith("Live"), "near enough");
-        QCOMPARE(shown(170, 5), QString("The needle is tilted by 5°: straighten it."));
+        QCOMPARE(shown(170, 5), QString("Needle tilted by 5°. Straighten it."));
     }
     void theSimulatorRecords() {
         MainWindow w;

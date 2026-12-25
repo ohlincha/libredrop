@@ -2,10 +2,13 @@
 // The scenes are drawn here from known angles: each must come out right, or be refused.
 #include <QtTest>
 #include <QImage>
+#include <atomic>
 #include <cmath>
+#include <mutex>
 #include <random>
 #include <thread>
 
+#include "noise.h"
 #include "core/film.h"
 #include "core/image.h"
 #include "core/landing.h"
@@ -19,6 +22,7 @@ using namespace ld;
 namespace {
 
 constexpr int W = 1280, H = 720;
+constexpr int FILM_SEEDS = 4;   // pictures of each kind of short, wavy film (three times as many of the others)
 
 struct Drop {
     double x = 640, theta = 30, half = 150, bond = 0.3;   // half: of the base (px)
@@ -37,6 +41,7 @@ struct Picture {
     double needleEnd = 230, needleTilt = 0, hanging = 0;   // px, degrees, radius of a drop on it
     double noise = 1.5;
     unsigned seed = 1;
+    bool otherNoise = false;                 // the same noise, each pair of its numbers the other way round
 };
 
 struct Shape {
@@ -44,9 +49,9 @@ struct Shape {
     double h = 0, half = 0;
 };
 
-GrayImage render(const Picture& s) {
+GrayImage render(const Picture& s, int threads = 0) {
     std::mt19937 rng(s.seed);
-    std::uniform_real_distribution<double> uni(0, 2 * M_PI);
+    Uniform uni(0, 2 * M_PI);
     double ph[12];
     for (double& p : ph) p = uni(rng);
     const double t = std::tan(s.tilt * M_PI / 180), yb = 500;
@@ -106,7 +111,7 @@ GrayImage render(const Picture& s) {
         return -1.0;
     };
     GrayImage im(W, H);
-    std::normal_distribution<double> n(0, s.noise);
+    Normal n(0, s.noise, s.otherNoise);
     auto row = [&](int y) {
         for (int x = 0; x < W; ++x) {
             double sum = 0;
@@ -123,7 +128,7 @@ GrayImage render(const Picture& s) {
         }
     };
     std::vector<std::thread> pool;
-    const int threads = int(std::max(1u, std::thread::hardware_concurrency()));
+    if (threads < 1) threads = int(std::max(1u, std::thread::hardware_concurrency()));
     for (int k = 0; k < threads; ++k)
         pool.emplace_back([&, k] {
             for (int y = k; y < H; y += threads) row(y);
@@ -246,29 +251,48 @@ private slots:
         kinds.push_back({"rear edge", p});
         p = {}, p.filmL = 300, p.filmR = 250, p.bumps = 5;
         kinds.push_back({"short", p});
-        int said = 0, silent = 0, angles = 0;
+        const std::size_t usual = kinds.size();
+        for (double bumps : {3.0, 5.0, 9.0, 14.0})   // short, wavy films: with their mirror image they can look like a low, wide drop
+            for (double length : {150.0, 200.0, 250.0, 300.0, 350.0, 400.0}) {
+                p = {}, p.filmL = length, p.filmR = std::fmod(length, 100) == 0 ? length - 50 : length, p.bumps = bumps;
+                kinds.push_back({QStringLiteral("bumps %1 length %2").arg(bumps).arg(length), p});
+            }
+        // LIBREDROP_FILM_SEEDS=30 looks at more of them
+        const unsigned seeds = unsigned(qMax(FILM_SEEDS, qEnvironmentVariableIntValue("LIBREDROP_FILM_SEEDS")));
+        struct Case { std::size_t kind; unsigned seed; };
+        std::vector<Case> cases;
+        for (std::size_t k = 0; k < kinds.size(); ++k)
+            for (unsigned seed = 1; seed <= (k < usual ? std::max(3u * FILM_SEEDS, seeds) : seeds); ++seed) cases.push_back({k, seed});
+        std::atomic<std::size_t> next{0};
+        std::mutex lock;
+        int said = 0, silent = 0, angles = 0, differ = 0;
         QStringList bad;
-        for (const auto& [name, k] : kinds)
-            for (unsigned seed = 1; seed <= 6; ++seed) {
+        auto work = [&] {
+            for (std::size_t i; (i = next++) < cases.size();) {
+                const auto& [name, k] = kinds[cases[i].kind];
                 Picture q = k;
-                q.seed = seed;
-                const GrayImage im = render(q);
-                keep(im, QStringLiteral("none %1 %2").arg(name).arg(seed));
+                q.seed = (cases[i].seed + 1) / 2, q.otherNoise = cases[i].seed % 2 == 0;   // ("short", seeds 2 and 3 with the other noise once gave an angle)
+                const GrayImage im = render(q, 1);
                 const Scene s = analyzeScene(im);
                 const DropAnalysis one = analyzeDrop(im);
-                bool angle = std::isfinite(angleOf(one));
-                QCOMPARE(one.noDrop, s.noDrop);   // both ways the same answer
-                for (const SceneDrop& d : s.drops) {
-                    angle |= usable(d.a);
-                    QVERIFY2(!d.a.hasCheck("border"), qPrintable(name));
-                }
-                if (angle) ++angles, bad << QStringLiteral("%1 %2: an angle").arg(name).arg(seed);
+                bool angle = std::isfinite(angleOf(one)), border = false;
+                for (const SceneDrop& d : s.drops) angle |= usable(d.a), border |= d.a.hasCheck("border");
+                const std::lock_guard<std::mutex> hold(lock);
+                keep(im, QStringLiteral("none %1 %2%3").arg(name).arg(q.seed).arg(q.otherNoise ? "b" : ""));
+                const QString what = QStringLiteral("%1, %2%3: ").arg(name).arg(q.seed).arg(q.otherNoise ? "b" : "");
+                if (one.noDrop != s.noDrop || border) ++differ, bad << what + "not the same answer both ways, or a drop at the border";
+                if (angle) ++angles, bad << what + QStringLiteral("an angle (%1 ± %2)").arg(angleOf(one)).arg(one.angleUncertainty);
                 else if (s.noDrop) ++said;
-                else ++silent, bad << QStringLiteral("%1 %2: %3").arg(name).arg(seed).arg(s.doubt.isEmpty() ? s.error : s.doubt.left(20));
+                else ++silent;
             }
+        };
+        std::vector<std::thread> pool;
+        for (unsigned t = 0; t < std::clamp(std::thread::hardware_concurrency(), 1u, 4u); ++t) pool.emplace_back(work);
+        for (std::thread& t : pool) t.join();
         qInfo("films without a drop: %d said so, %d not certain, %d with an angle%s%s", said, silent, angles, bad.isEmpty() ? "" : ": ", qPrintable(bad.join("; ")));
         QCOMPARE(angles, 0);
-        QVERIFY(said >= 36);
+        QCOMPARE(differ, 0);
+        QVERIFY(said >= int(0.6 * double(cases.size())));   // (the shortest films with bumps: "unclear")
     }
     // a drop is there: "no drop" must not be said, whatever else is
     void neverDenied() {
@@ -348,11 +372,11 @@ private slots:
         QVERIFY(v.needle && v.sample && v.sheet && v.even);
         QVERIFY2(std::abs(v.width - 44) < 1.5 && std::abs(v.end - 230) < 5 && std::abs(v.surface - 500) < 5 && std::abs(v.tilt) < 0.5,
                  qPrintable(QStringLiteral("%1 %2 %3 %4").arg(v.width).arg(v.end).arg(v.surface).arg(v.tilt)));
-        QCOMPARE(hint(p, 4), QStringLiteral("The drop will not reach the sample: raise the sample by about 1 mm."));
+        QCOMPARE(hint(p, 4), QStringLiteral("Drop will not reach the sample. Raise the sample by about 1 mm."));
         QCOMPARE(hint(p, 0), QString());        // not noted: the largest drop may reach
         p.needleEnd = 120;                      // 4.0 mm
-        QCOMPARE(hint(p, 4), QStringLiteral("The drop will not reach the sample: raise the sample by about 2.5 mm."));
-        QVERIFY(hint(p, 0).startsWith(QStringLiteral("The drop will not reach")));
+        QCOMPARE(hint(p, 4), QStringLiteral("Drop will not reach the sample. Raise the sample by about 2.5 mm."));
+        QVERIFY(hint(p, 0).startsWith(QStringLiteral("Drop will not reach")));
         QCOMPARE(hint(p, 20), QString());       // it falls before that
         p.needleEnd = 330;                      // 1.8 mm: a drop of 4 µL is 2 mm wide
         QCOMPARE(hint(p, 4), QString());
@@ -361,7 +385,7 @@ private slots:
         p.needleTilt = 1.5;
         QCOMPARE(hint(p, 4), QString());
         p.needleTilt = -7, p.hanging = 0;
-        QCOMPARE(hint(p, 4), QStringLiteral("The needle is tilted by 7°: straighten it."));
+        QCOMPARE(hint(p, 4), QStringLiteral("Needle tilted by 7°. Straighten it."));
         QCOMPARE(setupHint(lookAtSetup(render(p)), 0, 4), QString());   // no scale: nothing
         p.needleTilt = 0, p.needleEnd = 120;
         QCOMPARE(setupHint(lookAtSetup(render(p)), scale, 4, -1, -1), QString());   // a liquid without values

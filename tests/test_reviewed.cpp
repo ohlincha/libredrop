@@ -3,6 +3,7 @@
 #include <cmath>
 #include <random>
 
+#include "noise.h"
 #include "core/drop.h"
 #include "core/image.h"
 #include "core/scene.h"
@@ -44,7 +45,7 @@ GrayImage draw(const Cap& c) {
         }
     im = gaussianBlur(im, c.blur);
     std::mt19937 rng(c.seed);
-    std::normal_distribution<double> n(0, c.noise);
+    Normal n(0, c.noise);
     for (float& v : im.px) v = float(std::clamp(v + n(rng), 0.0, 255.0));
     return im;
 }

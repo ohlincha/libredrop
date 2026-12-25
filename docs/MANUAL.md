@@ -15,7 +15,7 @@ Download the installer for your computer from the releases page:
 <https://github.com/ohlincha/libredrop/releases>
 
 - **Debian / Ubuntu**: download the `.deb` file, then in a terminal in the download folder:
-  `sudo apt install ./libredrop_…deb` (the full file name, e.g. `libredrop_0.3.0_amd64.deb`).
+  `sudo apt install ./libredrop_…deb` (the full file name, e.g. `libredrop_0.3.1_amd64.deb`).
 - **Windows**: run the `.exe` installer. **macOS**: open the `.dmg` and drag LibreDrop to Applications.
 
 Everything, including recording from the camera, works on all three. ffmpeg comes along: the Windows installer
@@ -76,8 +76,8 @@ analysing recordings). Then open **File ▸ Measure with the camera…** (Ctrl+M
    recording, the scale is measured from its needle again. Set *Needle Ø* to 0 to type a scale by hand instead.
 3. **Find drops in the live image** (tick box): shows the surface, the outline and the angle while you set up.
    Useful to check the focus and the stage before the drop goes on. With or without it, the window says what to put
-   right before you record, for example "The drop will not reach the sample: raise the sample by about 2 mm." or "The
-   needle is tilted by 4°: straighten it." It says nothing when it cannot tell. Enter the *Volume* for a better estimate.
+   right before you record, for example "Drop will not reach the sample. Raise the sample by about 2 mm." or "Needle
+   tilted by 4°. Straighten it." It says nothing when it cannot tell. Enter the *Volume* for a better estimate.
 4. **Sample details, before recording.** Fill in *Sample* (e.g. sheet-A), *Side*, *Direction* (MD or CD for paper),
    *Liquid* and *Volume*; tick *Control or reference sample* for glass or PTFE. Add a *Note* if useful.
 5. **File name.** Leave it empty: the name is made from liquid, sample, side and direction, and the date and time
@@ -225,10 +225,10 @@ give mean ± SD of three or more drops on fresh spots, with temperature and humi
 These are pictures from the lab's goniometer, made quickly: no cleaning, no levelling, the sample just put on the
 stage. LibreDrop found the surface and the drops by itself.
 
-**Water on Scotch tape**, three drops in one picture: 88.4 ± 1.5° and 59.5 ± 1.7° for the two larger drops, each measured
-on its own. The one on the left is only 0.1 mm high and out of focus: its 22° is marked as inaccurate, so untick it.
+**Water on Scotch tape**, two drops in one picture: 88.4 ± 1.5° and 59.5 ± 1.7°, each measured on its own. The sides differ by
+5 and 12°: see the remarks below the table.
 
-![Three drops of water on tape in one picture](manual-real-tape.png)
+![Two drops of water on tape in one picture](manual-real-tape.png)
 
 **Water on a 3M post-it** (paper: opaque, curled, with a raised fibrous ridge and a lifted edge). There is no
 reflection, and the paper's edge is not straight, so the baseline goes through the drop's own two contact points:
@@ -265,7 +265,7 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 ## 10. Tips for good images
 
 - **Backlight on, lens cap off.** The drop must be a dark shape on a bright background.
-- **Focus on the drop.** A soft edge gives a warning ("The drop's edge is blurred") and less accurate angles.
+- **Focus on the drop.** A soft edge gives a warning ("Out of focus") and less accurate angles.
 - **Level the stage.** The checks report a tilted baseline.
 - **Nothing else dark** beside the drop: a holder that hides a contact point leaves no angle.
 - **Leave space**: the drop must not touch the image edge, and should be well over 150 px wide (zoom in or use a
@@ -281,8 +281,9 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 | **No camera found** | Plug the camera in and open the menu at the top left again. Windows and macOS: is another program (another camera program, a video call) using the camera? macOS: allow LibreDrop in System Settings ▸ Privacy & Security ▸ Camera. |
 | The camera runs slower than its rate | The exposure is longer than one frame: shorten it. The real frame times are recorded, so results are not affected. |
 | **"no drop on a surface"** / **"surface not found"** | The surface must be visible as a straight edge across the image (or, on glass, the drop's reflection). Check backlight and focus; mount the sample flat with a straight edge. Or set the baseline by hand (*Baseline: set by hand*). |
+| **"Drop not found"** | Set the baseline by hand: drag its two ends to the points where the drop meets the sample. For the next picture, align the sample at camera level. |
 | **"No drop on the surface: soaked in or spread out."** | Nothing stands on the sample in this frame. If you see a drop, set the baseline by hand. |
-| No angle, "The contact points are hidden" | On a film that is curled, tilted or shorter than the picture, the baseline goes through the drop's own two contact points; the angle's ± is larger the worse these are seen, and if the film's edge hides them no angle is given. Set the baseline by hand: drag its two ends to the points where the drop meets the film. |
+| No angle, "Contact points hidden" | On a film that is curled, tilted or shorter than the picture, the baseline goes through the drop's own two contact points; the angle's ± is larger the worse these are seen, and if the film's edge hides them no angle is given. Set the baseline by hand: drag its two ends to the points where the drop meets the film. |
 | Angle looks wrong | Step to the frame and look: does the outline follow the drop, is the dashed line on the surface? If not, set the baseline by hand. Read the remarks below the table. |
 | Results from versions before 0.3.0 | With a needle that leaned (or a tilted camera), the needle could be taken for a part of the drop, and the angle be 3 to 60° off. The outline then goes round the needle, or the height is far too large. Open the picture or recording again and analyse it. |
 | Sizes in px, no volume | Enter *Needle Ø* (0.4745 mm for the lab's needle) with the needle in view, or type the scale. |

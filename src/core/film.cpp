@@ -1137,6 +1137,9 @@ std::vector<FilmDrop> findFlatDrops(const GrayImage& im, double minWidthPx, std:
         // a corner on each side: the outline goes on in front of the film, or it meets the film's edge at an angle
         int corners = 0;
         for (int s = 0; s < 2; ++s) corners += front.state == Front::Lower || kink[s] > std::max(8.0, 0.5 * theta);
+        // A bump between two hollows of a wavy film has corners of a kind, too. But its outline strays from an arc, and it meets
+        // the film at less than its own angle on both sides: not smooth and without a full corner, it is not taken for a drop.
+        if (front.state != Front::Lower && c.rms > std::max(0.65, 0.05 * (rises - 5)) && std::max(kink[0], kink[1]) < theta) corners = 0;
         if (debug)
             qDebug("flat drop: centre (%.1f, %.1f) R %.1f rms %.2f columns %d..%d, bg %.0f dark %.0f, edge (%.1f, %.1f) (%.1f, %.1f), contacts (%.1f, %.1f) %.1f° and (%.1f, %.1f) %.1f°, "
                    "tilt %.1f°, rises %.1f, kink %.0f / %.0f°, corners %d, front: state %d depth %.1f contrast %.1f seen %.2f / %.2f range %.1f offset %.1f",
@@ -1233,9 +1236,7 @@ void lookBelow(const GrayImage& im, DropAnalysis* a) {
     const double change = std::acos(std::clamp(std::cos(m->mean() / kDeg) - d / R, -1.0, 1.0)) * kDeg - m->mean();
     if (change > 8)
         a->checks.push_back({Check::Error, QStringLiteral("hidden"),
-                             QStringLiteral("The contact points are hidden: the film's rear edge crosses the drop above them (the drop is "
-                                            "seen below that line, too). Set the baseline by hand: drag its two ends to the points "
-                                            "where the drop meets the film, or lower the camera to the height of the film.")});
+                             QStringLiteral("Contact points hidden by the film edge. Set baseline by hand. Align the sample at camera level.")});
     else
         a->angleUncertainty = std::hypot(std::isfinite(a->angleUncertainty) ? a->angleUncertainty : 0.0, 0.5 * change);
 }
@@ -1245,7 +1246,7 @@ void takeDoubt(const FilmDrop& f, DropAnalysis* a) {
     if (f.unsure > 0) a->angleUncertainty = std::hypot(std::isfinite(a->angleUncertainty) ? a->angleUncertainty : 0.0, f.unsure);
     if (f.doubt > 0) a->angleUncertainty = std::hypot(std::isfinite(a->angleUncertainty) ? a->angleUncertainty : 0.0, f.doubt);
     if (f.sameDark && !a->hasCheck(QStringLiteral("dark-film"))) a->checks.push_back({Check::Info, QStringLiteral("dark-film"),
-                         QStringLiteral("The film is as dark as the drop: if the film's rear edge is seen behind the drop, the angle reads too low.")});
+                         QStringLiteral("Film as dark as the drop. The angle reads too low if the rear edge of the film shows behind the drop.")});
 }
 
 DropAnalysis measureFilmDrop(const GrayImage& im, const FilmDrop& f, const DropOptions& opt) {
@@ -1266,17 +1267,10 @@ DropAnalysis measureFilmDrop(const GrayImage& im, const FilmDrop& f, const DropO
     }
     if (unclear)
         a.checks.push_back({opt.baselineByHand ? Check::Warning : Check::Error, QStringLiteral("hidden"),
-                            QStringLiteral("The contact points are not seen clearly enough: they lie in front of the film, below its rear edge. Set the "
-                                           "baseline by hand: drag its two ends to the points where the drop meets the film, or lower the camera to "
-                                           "the height of the film.")});
+                            QStringLiteral("Contact points unclear. Set baseline by hand. Align the sample at camera level.")});
     if (f.hidden)
         a.checks.push_back({opt.baselineByHand ? Check::Warning : Check::Error, QStringLiteral("hidden"),
-                            f.flat || f.windowBelow <= 0 ? QStringLiteral("The contact points are hidden: the film's rear edge crosses the drop above them (the drop is "
-                                                    "seen below that line, too). Set the baseline by hand: drag its two ends to the points "
-                                                    "where the drop meets the film, or lower the camera to the height of the film.") :
-                            QStringLiteral("The contact points are hidden: the film's edge crosses the drop above them (light through "
-                                           "the drop is seen below that line). Set the baseline by hand: drag its two ends to the points "
-                                           "where the drop meets the film, or lower the camera to the height of the film.")});
+                            QStringLiteral("Contact points hidden by the film edge. Set baseline by hand. Align the sample at camera level.")});
     return a;
 }
 

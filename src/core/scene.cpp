@@ -709,7 +709,7 @@ Scene flatScene(const GrayImage& im, const SceneOptions& opt) {
         d.a = analyzeDrop(cut, o);
         if ((sp.x0 <= 1 || sp.x1 >= im.w - 2) && !d.a.hasCheck(QStringLiteral("border")))
             d.a.checks.push_back({Check::Error, QStringLiteral("border"),
-                                  QStringLiteral("The drop reaches the edge of the image.")});
+                                  QStringLiteral("Cut off by the image edge.")});
         s.drops.push_back(std::move(d));
     }
     return s;
@@ -806,8 +806,7 @@ Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
     });
     s.noDrop = v.even && !there;
     if (!s.noDrop)
-        s.doubt = QStringLiteral("It cannot be told whether a drop stands on the sample below the needle, or where it meets the sample. "
-                                 "Set the baseline by hand, or lower the camera to the height of the sample.");
+        s.doubt = QStringLiteral("Drop not found. Set baseline by hand. Align the sample at camera level.");
     return s;
 }
 

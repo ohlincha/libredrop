@@ -4,6 +4,7 @@
 #include <cmath>
 #include <random>
 
+#include "noise.h"
 #include "core/film.h"
 #include "core/image.h"
 #include "core/report.h"
@@ -68,7 +69,7 @@ GrayImage render(const FilmScene& s) {
     };
     GrayImage im(W, H);
     std::mt19937 rng(s.seed);
-    std::normal_distribution<double> n(0, s.noise);
+    Normal n(0, s.noise);
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x) {
             double sum = 0;
@@ -164,7 +165,7 @@ private slots:
         QVERIFY(!usable(s.drops[0].a));
         QVERIFY(!std::isfinite(angleOf(s.drops[0].a)));
         bool said = false;
-        for (const Check& c : s.drops[0].a.checks) said |= c.level == Check::Error && c.message.contains(QStringLiteral("Set the baseline by hand"));
+        for (const Check& c : s.drops[0].a.checks) said |= c.level == Check::Error && c.message.contains(QStringLiteral("Set baseline by hand"));
         QVERIFY(said);
     }
     void noDrop() {   // film, needle and a hanging drop only

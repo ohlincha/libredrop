@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LibreDrop VERSION 0.3.0 LANGUAGES CXX)
+project(LibreDrop VERSION 0.3.1 LANGUAGES CXX)
 
 # LibreDrop: contact angle and drop shape analysis for the Ossila goniometer (and any backlit side view).
 # Layout:  src/core  analysis library (Qt Core + Gui for images, Eigen)
@@ -69,5 +69,6 @@ foreach(src ${TEST_SOURCES})
   target_compile_definitions(${name} PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   add_test(NAME ${name} COMMAND ${name})
   # widget tests need no display (CI has none): Qt's offscreen platform everywhere
-  set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  # (QtTest stops a program after 5 min; slow computers need longer)
+  set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=1200000")
 endforeach()

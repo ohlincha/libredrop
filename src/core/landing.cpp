@@ -601,10 +601,10 @@ QString setupHint(const SetupView& v, double pxPerMm, double volumeUl, double de
         // (a larger one falls onto the sample by itself)
         if (V <= 1.05 * most && gap > std::max(hangs, (v.tip - v.end) / pxPerMm) + 0.3) {
             const double up = std::max(0.5, std::round(2 * (gap - 0.9 * d)) / 2);
-            return QStringLiteral("The drop will not reach the sample: raise the sample by about %1 mm.").arg(up);
+            return QStringLiteral("Drop will not reach the sample. Raise the sample by about %1 mm.").arg(up);
         }
     }
-    if (std::abs(v.tilt) > 3) return QStringLiteral("The needle is tilted by %1°: straighten it.").arg(std::abs(v.tilt), 0, 'f', 0);
+    if (std::abs(v.tilt) > 3) return QStringLiteral("Needle tilted by %1°. Straighten it.").arg(std::abs(v.tilt), 0, 'f', 0);
     return {};
 }
 
@@ -644,30 +644,27 @@ std::vector<const Landing*> Landing::all() const {
 QString Landing::sentence(bool wet) const {
     const int digits = sigma < 0.1 ? 2 : 1;
     const QString d = QString::number(duration(), 'f', digits), at = QString::number(tLanded, 'f', 1);
-    const QString sample = QStringLiteral("sample");
     if (kind == NoneLeft) return QString::fromLatin1(kNoDrop);
     if (kind == NoDrop) return QStringLiteral("No drop landed on the sample.");
-    if (kind == NotSeen) return QStringLiteral("A drop left the needle at %1 s but was not seen on the sample.").arg(at);
+    if (kind == NotSeen) return QStringLiteral("Drop left the needle at %1 s, not seen on the sample.").arg(at);
     if (kind == Unknown) return {};
     QString s = QStringLiteral("Landed at %1 s. ").arg(at);
-    if (wet) s += QStringLiteral("The %1 was already wet. ").arg(sample);
-    if (!std::isfinite(tFree)) return s + QStringLiteral("Touched the %1 and still hung on the needle %2 s later.").arg(sample, QString::number(tEnd - tLanded, 'f', digits));
-    if (hung()) s += QStringLiteral("Touched the %1 for %2 s before it left the needle; ").arg(sample, QString::number(tFree - tLanded, 'f', 2));
-    auto cap = [&](const char* t) { return hung() ? QString::fromLatin1(t) : QString(QLatin1Char(t[0])).toUpper() + QString::fromLatin1(t + 1); };
+    if (wet) s += QStringLiteral("Sample already wet. ");
+    if (!std::isfinite(tFree)) return s + QStringLiteral("Still on the needle %1 s later.").arg(QString::number(tEnd - tLanded, 'f', digits));
+    if (hung()) s += QStringLiteral("Left the needle after %1 s. ").arg(QString::number(tFree - tLanded, 'f', 2));
     switch (kind) {
     case SoakedIn:
         if (fasterThanCamera()) {   // it was on the needle a frame before, and gone at the latest in the frame that shows no drop
             const double limit = std::ceil((duration() + frame) * 100 - 0.3) / 100;
-            s += hung() ? QStringLiteral("soaked in within %1 s.").arg(limit)
-                        : QStringLiteral("Soaked in faster than %1 s: the camera (%2 frames/s) cannot show it better.").arg(limit).arg(std::lround(1 / frame));
-            return s;
+            return s + (hung() ? QStringLiteral("Soaked in within %1 s.").arg(limit)
+                               : QStringLiteral("Soaked in faster than %1 s (camera limit at %2 frames/s).").arg(limit).arg(std::lround(1 / frame)));
         }
         // (a fall longer than a frame does not belong to the soaking)
-        return s + cap("soaked in ") + QStringLiteral("%1 ± %2 s%3.").arg(d, QString::number(sigma, 'f', digits),
-                   tLanded > tFree + 0.5 * frame ? QStringLiteral(" after it touched the ") + sample : hung() ? QStringLiteral(" after that") : QStringLiteral(" after it left the needle"));
-    case Stayed: return s + cap("still on the ") + (joined ? QStringLiteral("%1 when the next drop joined it, %2 s later.") : QStringLiteral("%1 at the end, %2 s later.")).arg(sample, d);
-    case Moved: return s + cap("a hand or the sample moved ") + QStringLiteral("%1 s later, with the drop still on it.").arg(d);
-    case RanOut: return s + cap("left the picture ") + QStringLiteral("%1 s later.").arg(d);
+        return s + QStringLiteral("Soaked in %1 ± %2 s after %3.").arg(d, QString::number(sigma, 'f', digits),
+                   tLanded > tFree + 0.5 * frame ? QStringLiteral("landing") : QStringLiteral("leaving the needle"));
+    case Stayed: return s + (joined ? QStringLiteral("Next drop joined it %1 s later.") : QStringLiteral("Still on the sample at the end, %1 s later.")).arg(d);
+    case Moved: return s + QStringLiteral("Sample moved %1 s later, drop still on it.").arg(d);
+    case RanOut: return s + QStringLiteral("Left the picture %1 s later.").arg(d);
     default: return {};
     }
 }

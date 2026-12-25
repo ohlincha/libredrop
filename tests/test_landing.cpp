@@ -5,6 +5,7 @@
 #include <cmath>
 #include <random>
 
+#include "noise.h"
 #include "core/landing.h"
 #include "core/mjpeg.h"
 #include "core/report.h"
@@ -40,9 +41,9 @@ GrayImage draw(Film s, double t, int seed) {
     GrayImage im(W, H);
     static const std::vector<float> grain = [] {
         std::mt19937 rng{1};
-        std::normal_distribution<float> n(0, 1.2f);
+        Normal n(0, 1.2f);
         std::vector<float> g(W * H + 7919);
-        for (float& v : g) v = n(rng);
+        for (float& v : g) v = float(n(rng));
         return g;
     }();
     std::size_t gi = std::size_t(seed) * 1237 % 7919;
@@ -187,15 +188,15 @@ private slots:
     void sentences() {
         Landing l;
         l.kind = Landing::SoakedIn, l.frame = l.sigma = 1 / kFps, l.tLanded = l.tFree = 2, l.tEnd = 2 + 2 / kFps;
-        QCOMPARE(l.text(), QStringLiteral("Landed at 2.0 s. Soaked in faster than 0.1 s: the camera (30 frames/s) cannot show it better."));
+        QCOMPARE(l.text(), QStringLiteral("Landed at 2.0 s. Soaked in faster than 0.1 s (camera limit at 30 frames/s)."));
         l.tFree = 2.47, l.tEnd = l.tFree + 1 / kFps;
-        QCOMPARE(l.text(), QStringLiteral("Landed at 2.0 s. Touched the sample for 0.47 s before it left the needle; soaked in within 0.07 s."));
+        QCOMPARE(l.text(), QStringLiteral("Landed at 2.0 s. Left the needle after 0.47 s. Soaked in within 0.07 s."));
         l.tFree = 2, l.tEnd = 2.4;
-        QCOMPARE(l.text(), QStringLiteral("Landed at 2.0 s. Soaked in 0.40 ± 0.03 s after it left the needle."));
+        QCOMPARE(l.text(), QStringLiteral("Landed at 2.0 s. Soaked in 0.40 ± 0.03 s after leaving the needle."));
         l.tFree = 1.9;
-        QCOMPARE(l.text(), QStringLiteral("Landed at 2.0 s. Soaked in 0.40 ± 0.03 s after it touched the sample."));
+        QCOMPARE(l.text(), QStringLiteral("Landed at 2.0 s. Soaked in 0.40 ± 0.03 s after landing."));
         l.later.push_back(l);
-        QVERIFY(l.text().contains(QStringLiteral("\nDrop 2: Landed at 2.0 s. The sample was already wet. Soaked in")));
+        QVERIFY(l.text().contains(QStringLiteral("\nDrop 2: Landed at 2.0 s. Sample already wet. Soaked in")));
     }
     void unevenTimes() {   // the file's times, not the frame number divided by a rate
         Film s;

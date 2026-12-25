@@ -897,8 +897,8 @@ void MainWindow::updateSoakHint() {
     const QString liquid = liquid_->currentText();
     QString t;
     if (evaporation_->value() <= 0) {
-        t = tr("<b>No evaporation correction for %1.</b> Record a drop of it on clean glass, analyse it and press "
-               "<i>Use as glass reference</i>, or enter a rate under Measurement ▸ Soaking. Without it the "
+        t = tr("<b>No evaporation correction for %1.</b> Record a drop on clean glass and press "
+               "<i>Use as glass reference</i>, or enter a rate. The "
                "sorptivity includes evaporation.").arg(liquid.toHtmlEscaped());
     } else {
         t = tr("Evaporation correction for %1: <b>%2 µL/s</b>%3.")
@@ -1705,8 +1705,8 @@ QStringList MainWindow::landingNotes() const {
     QStringList out;
     if (!haveResult_) return out;
     const ld::Landing& first = result_.landing;
-    if (first.kind == ld::Landing::NoneLeft) out << tr("A recording of the landing shows which of the two, and how fast.");
-    if (first.kind == ld::Landing::NoDrop) out << tr("Raise the sample until the hanging drop touches it, and record again.");
+    if (first.kind == ld::Landing::NoneLeft) out << tr("Record the landing to see which, and how fast.");
+    if (first.kind == ld::Landing::NoDrop) out << tr("Raise the sample and record again.");
     if (!first.landed() || isImage_) return out;
     bool fast = false;
     const std::vector<const ld::Landing*> all = first.all();
@@ -1714,9 +1714,9 @@ QStringList MainWindow::landingNotes() const {
         if (std::any_of(result_.tracks.begin(), result_.tracks.end(), [&](const ld::DropTrack& t) { return t.id == int(i) + 1; })) continue;
         if (!all[i]->fasterThanCamera()) continue;
         fast = true;
-        out << tr("Drop %1: on the sample in too few frames for a result; an angle in the picture is of that frame alone.").arg(i + 1);
+        out << tr("Drop %1: too few frames for a result. The angle shown is of one frame.").arg(i + 1);
     }
-    if (fast) out << tr("Record with more frames per second, if the camera can, to see the soaking.");
+    if (fast) out << tr("Record at a higher frame rate.");
     return out;
 }
 

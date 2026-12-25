@@ -636,13 +636,13 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     if (a.background < 60) {
         a.error = QStringLiteral("image too dark");
         addCheck(a, Check::Error, QStringLiteral("backlight"),
-                 QStringLiteral("The image is dark (background %1 of 255): switch the backlight on, or lengthen the exposure.")
+                 QStringLiteral("Image too dark (background %1 of 255). Turn the backlight on or raise the exposure.")
                      .arg(a.background, 0, 'f', 0));
         return a;
     }
     if (a.background - a.dark < 60)
         addCheck(a, Check::Warning, QStringLiteral("contrast"),
-                 QStringLiteral("Low contrast between drop and background (%1 levels): check the backlight and exposure.")
+                 QStringLiteral("Low contrast (%1 levels). Check backlight and exposure.")
                      .arg(a.background - a.dark, 0, 'f', 0));
     const double T = a.threshold;
 
@@ -654,9 +654,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     if (!a.baseline.found) {
         a.error = QStringLiteral("baseline not found");
         addCheck(a, Check::Error, QStringLiteral("baseline"),
-                 QStringLiteral("No substrate edge at the sides of the image and no drop reflection: the substrate must be "
-                                "visible left and right of the drop, or its surface must reflect the drop (or set the "
-                                "baseline by hand)."));
+                 QStringLiteral("Surface not found. Show the surface on both sides of the drop. Set baseline by hand."));
         return a;
     }
     const Baseline& bl = a.baseline;
@@ -680,7 +678,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     const int xMax = int(std::max_element(count.begin(), count.end()) - count.begin());
     if (count[std::size_t(xMax)] < 3) {
         a.error = QStringLiteral("no drop");
-        addCheck(a, Check::Error, QStringLiteral("nodrop"), QStringLiteral("No drop found on the baseline."));
+        addCheck(a, Check::Error, QStringLiteral("nodrop"), QStringLiteral("No drop on the baseline."));
         return a;
     }
     int x0 = xMax, x1 = xMax;
@@ -702,7 +700,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     }
     if (x0 == 0 || x1 == im.w - 1)
         addCheck(a, Check::Error, QStringLiteral("border"),
-                 QStringLiteral("The drop reaches the edge of the image: move the sample or use a smaller drop."));
+                 QStringLiteral("Cut off by the image edge. Move the sample or use a smaller drop."));
     const int xc = (x0 + x1) / 2;
 
     // needle: a dark run at the top of the image above the drop, or (leaning) one that the drop is joined to; what else is
@@ -826,7 +824,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     if (P.size() < 20 || vmax < 4) {
         a.error = QStringLiteral("drop outline too small");
         addCheck(a, Check::Error, QStringLiteral("small"),
-                 QStringLiteral("The drop is too small or too flat to measure (height %1 px).").arg(vmax, 0, 'f', 1));
+                 QStringLiteral("Too small or too flat (height %1 px).").arg(vmax, 0, 'f', 1));
         return a;
     }
     std::sort(P.begin(), P.end(), [](Pt p, Pt q) { return std::atan2(p.y, p.x) < std::atan2(q.y, q.x); });
@@ -904,8 +902,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     // checks
     if (bl.oneSide)
         addCheck(a, Check::Warning, QStringLiteral("baseline-side"),
-                 QStringLiteral("The substrate is visible on one side of the drop only: the baseline comes from that side. "
-                                "Centre the drop for a reliable baseline."));
+                 QStringLiteral("Surface visible on one side only. Centre the drop."));
     // the outline ends at something dark that goes up to the picture's top: a contact point is behind it
     for (int side : {-1, 1}) {
         const Pt end = *std::max_element(a.outline.begin(), a.outline.end(), [&](Pt p, Pt q) { return side * p.x < side * q.x; });
@@ -914,52 +911,50 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         for (int y = 0; y < below && hidden; ++y) hidden = im.at(x, y) < T;
         if (hidden)
             addCheck(a, Check::Error, QStringLiteral("hidden"),
-                     QStringLiteral("Something dark beside the drop hides one of its contact points: move it, or the sample."));
+                     QStringLiteral("Contact point hidden by something dark beside the drop. Move it out of the picture."));
     }
     const double tiltDeg = bl.angle * kDeg;
     if (std::abs(tiltDeg) > 0.5)
         addCheck(a, Check::Warning, QStringLiteral("tilt"),
-                 QStringLiteral("The baseline is tilted by %1°: level the stage or the camera, or lay the film flat (the drop may run downhill).")
+                 QStringLiteral("Baseline tilted by %1°. Level the stage, the camera or the film.")
                      .arg(std::abs(tiltDeg), 0, 'f', 1));
     if (bl.rmsPx > 1.0)
         addCheck(a, Check::Warning, QStringLiteral("flat"),
-                 QStringLiteral("The substrate edge is not straight (%1 px scatter): tape the sample flat on a glass slide.")
+                 QStringLiteral("Surface not straight (%1 px scatter). Tape the sample flat on a glass slide.")
                      .arg(bl.rmsPx, 0, 'f', 1));
     if (a.needle && a.needleTouches && opt.staticMeasurement)
         addCheck(a, Check::Warning, QStringLiteral("needle"),
-                 QStringLiteral("The needle touches the drop: for a static angle, withdraw the needle first."));
+                 QStringLiteral("Needle in the drop. Withdraw it for a static angle."));
     if (a.edgeWidthPx > 3.0)
         addCheck(a, Check::Warning, QStringLiteral("focus"),
-                 QStringLiteral("The drop's edge is blurred (%1 px): focus on the drop.").arg(a.edgeWidthPx, 0, 'f', 1));
+                 QStringLiteral("Out of focus (edge %1 px wide).").arg(a.edgeWidthPx, 0, 'f', 1));
     if (a.baseWidthPx > 0 && a.baseWidthPx < 150)
         addCheck(a, Check::Warning, QStringLiteral("resolution"),
-                 QStringLiteral("The drop is only %1 px wide: zoom in or use a larger drop for accurate angles.")
+                 QStringLiteral("Small in the image (%1 px wide). Zoom in or use a larger drop.")
                      .arg(a.baseWidthPx, 0, 'f', 0));
     if (tang.ok && std::abs(tang.left - tang.right) > 3)
         addCheck(a, Check::Warning, QStringLiteral("asymmetry"),
-                 QStringLiteral("Left and right angles differ by %1°: tilt, an uneven surface, or a pinned contact line.")
+                 QStringLiteral("Left and right angles differ by %1°: tilt, uneven surface or pinned contact line.")
                      .arg(std::abs(tang.left - tang.right), 0, 'f', 1));
     if (circ.ok && yl.r.ok && std::abs(circ.left - yl.r.left) > 2)
         addCheck(a, Check::Info, QStringLiteral("gravity"),
-                 QStringLiteral("Gravity flattens this drop (circle and Young–Laplace differ by %1°): use the Young–Laplace "
-                                "result, or a smaller drop.")
+                 QStringLiteral("Flattened by gravity (circle and Young–Laplace differ by %1°). Use the Young–Laplace angle.")
                      .arg(std::abs(circ.left - yl.r.left), 0, 'f', 1));
     if (yl.r.ok && yl.r.left < 10)
         addCheck(a, Check::Info, QStringLiteral("lowangle"),
-                 QStringLiteral("Below 10° the height–width method is the most robust; small errors in the baseline matter more."));
+                 QStringLiteral("Angle below 10°. Use the height–width angle."));
     a.angleUncertainty = angleUncertaintyOf(a, baselineUncertainty(a, opt.sigmaL, opt.sigmaR));
     if (const AngleResult& fit = yl.r.ok ? yl.r : circ; fit.ok && a.apexRadiusPx > 0 && fit.rmsPx > std::max(1.0, 0.01 * a.apexRadiusPx))   // the fit misses its outline
         a.angleUncertainty = std::hypot(a.angleUncertainty, 2 * fit.rmsPx / a.apexRadiusPx * kDeg);
     if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.faint && yl && yl->ok && yl->mean() > 80 && yl->mean() < 97) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 3.5);
         addCheck(a, Check::Warning, QStringLiteral("mirror"),
-                 QStringLiteral("Near 90° the drop and its mirror image run into each other: the surface may lie some pixels away. Focus on "
-                                "the drop's edge, or set the baseline by hand."));
+                 QStringLiteral("Surface position uncertain: near 90° the drop merges with its reflection. Focus on the edge or set baseline by hand."));
     }
     return a;
 }
 
-constexpr const char* kByHand = "Set the baseline by hand: drag its two ends to the points where the drop meets the film.";
+constexpr const char* kByHand = "Set baseline by hand.";
 
 // Is this a drop's angle at all? What fails here is not reported (Error), or only pointed out when the user has set
 // the baseline.
@@ -975,12 +970,11 @@ void judge(const GrayImage& im, DropAnalysis& a, const DropOptions& opt) {
     const double size = std::max(std::min(a.heightPx, a.apexRadiusPx > 0 ? 2 * a.apexRadiusPx : a.heightPx), 0.5 * a.baseWidthPx);
     if (main->rmsPx > std::max(2.5, 0.03 * size))
         addCheck(a, level, QStringLiteral("shape"),
-                 QStringLiteral("The outline is not that of a drop (it lies %1 px from the fitted shape). %2")
+                 QStringLiteral("Outline is not drop-shaped (%1 px from the fit). %2")
                      .arg(main->rmsPx, 0, 'f', 1).arg(QLatin1String(kByHand)));
     if (yl && yl->ok && tg && tg->ok && std::abs(yl->mean() - tg->mean()) > 15)
         addCheck(a, level, QStringLiteral("methods"),
-                 QStringLiteral("The methods disagree (Young–Laplace %1°, tangent %2°): the outline near the contact points is "
-                                "not the drop's. %3")
+                 QStringLiteral("Methods disagree (Young–Laplace %1°, tangent %2°). %3")
                      .arg(yl->mean(), 0, 'f', 0).arg(tg->mean(), 0, 'f', 0).arg(QLatin1String(kByHand)));
     // The baseline at the drop's widest place, while the outline below it goes on inwards to a waist and only then
     // widens again (the mirror image, or the sample): the contact points are at the waist.
@@ -1008,8 +1002,7 @@ void judge(const GrayImage& im, DropAnalysis& a, const DropOptions& opt) {
         }
         if (std::min(in[0], in[1]) > std::max(3.0, 0.03 * R) && back[0] > 0 && back[1] > 0)
             addCheck(a, level, QStringLiteral("waist"),
-                     QStringLiteral("The baseline lies at the drop's widest place, but the outline goes on inwards below it: the "
-                                    "contact points are lower. %1").arg(QLatin1String(kByHand)));
+                     QStringLiteral("Baseline too high: the contact points are lower. %1").arg(QLatin1String(kByHand)));
     }
 }
 
@@ -1029,8 +1022,8 @@ DropAnalysis analyzeOne(const GrayImage& im, const DropOptions& opt, bool* film)
     if (films.empty()) {
         if (lowHump(a))
             addCheck(a, Check::Error, QStringLiteral("bump"),
-                     (a.needleTouches ? QStringLiteral("The needle is in the drop, and it cannot be told where the drop meets the surface: withdraw the needle first. %1")
-                                      : QStringLiteral("No drop is seen: the outline does not meet the surface at a corner on both sides (a bump of the sample?). %1"))
+                     (a.needleTouches ? QStringLiteral("Needle in the drop, contact points unclear. Withdraw the needle. %1")
+                                      : QStringLiteral("Drop not found: only a low bump. %1"))
                          .arg(QLatin1String(kByHand)));
         lookBelow(im, &a);
         return a;
@@ -1083,7 +1076,18 @@ bool plainDrop(const DropAnalysis& a) {
 
 bool lowHump(const DropAnalysis& a) {
     if (qEnvironmentVariableIsSet("LIBREDROP_DEBUG")) qDebug("low hump? one side %d, mirror %d, rms %.2f", a.baseline.oneSide, a.baseline.reflection, a.baseline.rmsPx);
-    if (!a.ok || !(a.baseWidthPx > 0) || 2 * std::atan(2 * a.heightPx / a.baseWidthPx) > 35 * M_PI / 180) return false;
+    if (!a.ok || !(a.baseWidthPx > 0)) return false;
+    const AngleResult* best = nullptr;
+    for (const AngleResult& m : a.methods)
+        if (m.ok && std::isfinite(m.rmsPx) && m.method != QLatin1String("tangent") && (!best || m.rmsPx < best->rmsPx)) best = &m;
+    // The contact points far beside the outline: the fitted shape is not the one that is seen.
+    bool beside = a.outline.empty();
+    if (!beside) {
+        const auto [from, to] = std::minmax_element(a.outline.begin(), a.outline.end(), [](Pt p, Pt q) { return p.x < q.x; });
+        beside = a.baseWidthPx > 1.25 * (to->x - from->x);
+    }
+    if (2 * std::atan(2 * a.heightPx / a.baseWidthPx) > 35 * M_PI / 180)   // high: only where nothing fits (a film and its mirror image taken for one thing)
+        return a.baseline.reflection && beside && best && best->rmsPx > std::max(1.2, 0.03 * a.heightPx);
     if (!a.baseline.reflection) {
         // Too low for its corners to be looked at (findFlatDrops): on a surface that is straight on both sides, an outline
         // that is a cap's down to the surface is a drop's.
@@ -1093,11 +1097,10 @@ bool lowHump(const DropAnalysis& a) {
         return !((a.heightPx < 9 || theta < 11) && a.baseline.found && !a.baseline.oneSide && a.baseline.rmsPx < 0.4 && a.heightPx > 4.5 && c && c->ok &&
                  c->rmsPx < 0.35 && std::abs(c->mean() - theta) < 0.15 * theta);
     }
-    // (with its mirror image, a drop's edge has no surface beside it that could show a corner: its outline must be smooth)
-    double rms = kNaN;
-    for (const AngleResult& m : a.methods)
-        if (m.ok && std::isfinite(m.rmsPx) && m.method != QLatin1String("tangent") && !(m.rmsPx > rms)) rms = m.rmsPx;
-    return !(rms < std::max(1.2, 0.05 * a.heightPx));
+    // With its mirror image, a drop's edge has no surface beside it that could show a corner. Then its outline must be a cap's:
+    // smooth to a small part of its height, and meeting its mirror image where it ends, not far beside. The upper edge of a
+    // short, wavy film over its mirror image is neither.
+    return beside || !best || !(best->rmsPx < std::max(0.5, 0.05 * (a.heightPx - 5)));
 }
 
 bool keepFlat(const GrayImage& im, const DropAnalysis& a, double x0, const FilmDrop& f) {
@@ -1288,11 +1291,11 @@ PendantResult analyzePendant(const GrayImage& im, const PendantOptions& opt) {
         out.scaleFromNeedle = nw / opt.needleMm;
         if (opt.pxPerMm > 0 && std::abs(out.scaleFromNeedle / opt.pxPerMm - 1) > 0.03)
             check(Check::Warning, "scale",
-                  QStringLiteral("The needle measures %1 mm at this scale, not %2 mm: check the scale (the needle gives %3 px/mm).")
+                  QStringLiteral("Needle is %1 mm at this scale, not %2 mm. Check the scale (the needle gives %3 px/mm).")
                       .arg(nw / opt.pxPerMm, 0, 'f', 3).arg(opt.needleMm, 0, 'f', 3).arg(out.scaleFromNeedle, 0, 'f', 1));
     }
     if (out.rmsPx > 1.0)
-        check(Check::Warning, "fit", QStringLiteral("The outline fits the Young–Laplace shape poorly (%1 px rms).").arg(out.rmsPx, 0, 'f', 2));
+        check(Check::Warning, "fit", QStringLiteral("Poor Young–Laplace fit (%1 px rms).").arg(out.rmsPx, 0, 'f', 2));
     if (opt.pxPerMm > 0 && opt.densityDiff > 0) {
         const double bm = b / opt.pxPerMm * 1e-3;
         out.gamma = opt.densityDiff * 9.81 * bm * bm / -beta * 1e3;
@@ -1302,11 +1305,10 @@ PendantResult analyzePendant(const GrayImage& im, const PendantOptions& opt) {
             out.worthington = opt.densityDiff * 9.81 * out.volumeUl * 1e-9 / (M_PI * out.gamma * 1e-3 * D);
             if (out.worthington < 0.2)
                 check(Check::Warning, "worthington",
-                      QStringLiteral("The drop is nearly spherical (Worthington number %1): surface tension is uncertain; "
-                                     "a larger drop gives a better value.").arg(out.worthington, 0, 'f', 2));
+                      QStringLiteral("Drop nearly spherical (Worthington number %1), surface tension uncertain. Use a larger drop.").arg(out.worthington, 0, 'f', 2));
         }
     } else {
-        check(Check::Info, "units", QStringLiteral("Surface tension needs the scale and the density difference."));
+        check(Check::Info, "units", QStringLiteral("Enter scale and density difference for the surface tension."));
     }
     out.ok = std::isfinite(b) && b > 0 && std::isfinite(beta) && out.rmsPx < 3;
     if (!out.ok) out.error = QStringLiteral("the outline could not be fitted (%1 px rms)").arg(out.rmsPx, 0, 'f', 1);

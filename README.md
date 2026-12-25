@@ -5,7 +5,7 @@ goniometer). The main application is the wetting of battery separators by water,
 electrolytes: porous, absorbing samples where the drop spreads and soaks in, so dynamic analysis from video
 comes first.
 
-**Latest release: [0.3.0](https://github.com/ohlincha/libredrop/releases/latest)** (25 December 2026): a needle that leans is no longer taken for a part of the drop (angles measured with earlier versions could be wrong: see the release notes); films and curled samples; flat drops down to about 9°; the soaking time of each drop; hints before recording; a ± for every angle; a reason and what to do when there is no angle. Earlier (0.2.x): the instrument menu with the simulator, the baseline set by hand, `--example` and `--tour`. Installers for Windows, macOS and Linux.
+**Latest release: [0.3.1](https://github.com/ohlincha/libredrop/releases/latest)** (25 December 2026): a needle that leans is no longer taken for a part of the drop (angles measured with earlier versions could be wrong: see the release notes); films and curled samples; flat drops down to about 9°; the soaking time of each drop; hints before recording; a ± for every angle; a reason and what to do when there is no angle. Earlier (0.2.x): the instrument menu with the simulator, the baseline set by hand, `--example` and `--tour`. Installers for Windows, macOS and Linux.
 
 ![The main window with the example recording: a drop of water spreading on glass](docs/manual-main.png)
 
