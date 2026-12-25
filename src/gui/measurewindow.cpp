@@ -1,3 +1,4 @@
+#include "gui/say.h"
 #include "measurewindow.h"
 #include "core/report.h"
 
@@ -713,7 +714,7 @@ void MeasureWindow::record() {
     }
     const QString dir = outputDir();
     if (!QDir().mkpath(dir)) {
-        QMessageBox::warning(this, tr("Record"), tr("Cannot make the folder %1.").arg(dir));
+        ld::gui::sayWarning(this, tr("Record"), tr("Cannot make the folder %1.").arg(dir));
         return;
     }
     const QString base = baseName(QDateTime::currentDateTime());

@@ -1,152 +1,73 @@
 # <img src="docs/icon.png" width="48" align="center"> LibreDrop
 
-Open contact-angle and drop-shape analysis for backlit side views (developed for an Ossila contact angle
-goniometer). The main application is the wetting of battery separators by water, organic carbonates and
-electrolytes: porous, absorbing samples where the drop spreads and soaks in, so dynamic analysis from video
-comes first.
+Open software for contact angles and drop shapes, from pictures and videos seen from the side. Made for samples that soak: battery
+separators, paper, films.
 
-**Latest release: [0.3.1](https://github.com/ohlincha/libredrop/releases/latest)** (25 December 2026): a needle that leans is no longer taken for a part of the drop (angles measured with earlier versions could be wrong: see the release notes); films and curled samples; flat drops down to about 9°; the soaking time of each drop; hints before recording; a ± for every angle; a reason and what to do when there is no angle. Earlier (0.2.x): the instrument menu with the simulator, the baseline set by hand, `--example` and `--tour`. Installers for Windows, macOS and Linux.
-
-![The main window with the example recording: a drop of water spreading on glass](docs/manual-main.png)
-
-**Status: early development.** The analysis is tested on drawn drops of known angle (9 to 180°) and on pictures of water
-on glass, tape and paper, in single pictures and whole videos, from the command line and in the graphical program,
-which also records from the camera (Linux, Windows, macOS).
-
-**User manual**: [docs/MANUAL.md](docs/MANUAL.md), printable as [docs/LibreDrop-Manual.pdf](docs/LibreDrop-Manual.pdf)
-(made by `tools/manual_pdf.sh`), and in the program under *Help ▸ Manual* (F1).
-
-- Contact angle by Young–Laplace fit (with gravity; also gives the Bond number), tangent (left and right
-  separately), circle, ellipse and height–width methods.
-- Baseline from a dark substrate at the image sides, or, on a bright glass/film surface, from the corners where
-  the drop meets its reflection.
-- Checks on every image: backlight, focus, stage tilt, flat sample, needle in the drop, drop at the image edge,
-  resolution, gravity flattening, low angles.
-- On a film that is curled, tilted or shorter than the picture, the baseline goes through the drop's own two contact points; the angle's ± is larger the worse these are seen, and if the film's edge hides them no angle is given.
-- Every angle has a ±: the baseline, the differences between the methods and between the sides, and the blur. In drawn
-  pictures the true angle lies within it in about 3 of 4 and within twice ± in 19 of 20.
-- Whole frames, no hand-set baseline: the surface is found from the drops' reflections, every drop on it is
-  measured, and the needle, hanging drops, specks and lines on the sample are left out.
-- Video: every frame (with the file's own timestamps), each drop followed from the moment it touches the surface,
-  also when the slide is pushed sideways. Per drop: angle (left/right, all methods), base width, height, volume,
-  whether the needle is still in it, and the checks; a summary (angle, base and volume at release and at the end,
-  rates of change) and a plot; for each drop on an absorbing sample, how long it took to soak in.
-- `LibreDropCLI analyze IMAGE` (one drop), `scene IMAGE` (whole frame), `video FILE -o table.csv --plot plot.png`
-  (needs ffmpeg; `--drops 2,3` keeps only those drops), `report table.csv --drops 2,3 --plot plot.png` (summary and
-  plot again from a saved table, e.g. to leave out a stain), `synth` (test drops).
-
-- `LibreDrop [FILE]`: the graphical program. Open (or drop) a video or image; it is analysed in the background.
-  Step through the frames with the surface, each drop's outline, contact points, tangents and angle drawn on
-  them; tick the drops that count; angle, base width and volume against time with a cursor (click the plot to
-  jump there); export the table and the plot. Scale and liquid (water, DMC, DEC, PC or custom) are remembered.
-
-## Measuring (live camera)
-
-Choose the camera (or the **Simulator**) in the menu at the top left; *Files only* is for recordings already made.
-*File ▸ Measure with the camera…* (Ctrl+M, or **Measure…** beside Analyse) opens the live view: the camera with
-the surface, each drop's outline and its angle found in every shown frame, so the stage, focus and light can be
-set before a drop goes on. Fill in sample, side, direction, liquid and volume; press **Record** (Ctrl+R) as the drop
-touches (the video always starts 2 s earlier, so the contact is in it even if you press late) and **Stop** when it has settled or soaked
-in, or set a duration. The video (the camera's own JPEG frames with their capture times, not re-encoded) and its
-`.json` go into the open project's `recordings/` (or a chosen folder), are filed under the sample, and are opened
-and analysed.
-
-- The goniometer camera gets Ossila's settings (exposure 3.9 ms, gain 0, gamma 72, …); change the exposure if the
-  image is too dark. The window warns about a black image (backlight off, lens cap on).
-- Sizes and rates as the camera offers them. The goniometer camera says 120 fps at 640×480 but delivers about 99;
-  the true frame times are recorded, so analysis is not affected.
-- Linux: V4L2, with the camera's settings set by LibreDrop. Windows (DirectShow) and macOS (AVFoundation): through
-  the bundled ffmpeg; Motion-JPEG is copied unchanged on Windows, re-encoded on macOS. The camera keeps its own
-  settings there (Windows: *Camera settings…* opens the driver's dialog). Not yet tried with the goniometer camera
-  on Windows or macOS.
-- `LibreDropCLI cameras` lists cameras, sizes and settings; `LibreDropCLI record OUT.mkv --size 640x480 --seconds 10
-  --sample sheet-A --liquid DMC` records without the window.
-
-## Simulator
-
-Without the instrument, or to see what the analysis does with a known answer: choose **Simulator** at the top left;
-the Measure window then has its scenarios, drawn frame by frame with Young–Laplace drop shapes: a needle brings a hanging drop down,
-it touches, spreads, soaks in (volume falling as √t with the contact line pinned) and disappears.
-
-| Scenario | Substrate |
-|---|---|
-| `glass` | reflecting slide: the drop's mirror image below the surface |
-| `separator` | flat opaque sheet; the drop soaks in |
-| `wavy-paper` | tilted, wavy sheet with fibres along its edge |
-| `curled-postit` | curled sheet with a raised ridge, a step, a lifted edge, fibres, swelling under the wet drop |
-| `hydrophobic` | flat film, water beads up (~135°) |
-
-`LibreDropCLI simulate SCENARIO -o out.mkv [--seconds S] [--fps F]` writes a recording with its true values
-(`out_truth.csv`: angle, base, height, volume, contact points per frame); analyse it and compare. The tests do
-this for every scenario (tests/test_simulate.cpp). Drawing a 1080p frame takes about 0.2 s, so the simulated live
-view may run slower than real time on a busy machine (its recorded times are the simulation's); the half-size mode (960×540) keeps up with 30 fps.
-
-## Measuring separators (soaking)
-
-1. **Set up** (once per camera mode): the scale, and the liquid (Measurement ▸ Liquid).
-2. **Glass first** (once per liquid and day): record a drop of the same liquid on a clean glass slide, about as
-   long as the separator recordings. Open it, analyse, then Soaking tab ▸ **Use as glass reference**. This sets
-   the evaporation correction for that liquid (or enter a known rate under Measurement ▸ Soaking). The Soaking tab
-   says when it is missing.
-3. **Separators**: record each sample, 3 drops or more; both sides and both directions (MD/CD) if they may differ.
-   Use 640×480 at 120 fps when the liquid soaks in within a second or two.
-4. **Read** the Soaking tab: the angle at fixed times after contact (0.1, 1, 10 s by default; set under
-   Measurement), the **sorptivity** S (uptake per contact area: absorbed volume = S · area · √t, in mm/√s, fitted
-   after release with evaporation added back; R² shows how well the drop follows it) and when the drop was
-   absorbed. Untick drops that are not usable. On glass, S should come out ≈ 0.
-
-5. **Compare** (File ▸ Compare samples…): add all recordings of all samples, Analyse. Recordings with the same
-   sample name (from the file name without date/time and repeat number; double-click to change) are averaged:
-   mean ± standard deviation of the ticked drops; Export CSV gives each drop and the per-sample means and SDs.
-
-## Projects (library)
-
-*Project ▸ New project…* makes a folder for a study: `project.json` (samples, recordings, liquids with literature
-sources, evaporation references per liquid and date, calibrations), `recordings/`, `results/` (cached) and
-`conditions.csv` (room temperature and humidity from a TEMPer/TEMPerHUM USB sensor, if attached; names and offsets
-from USB Thermo Logger). The Library panel lists samples and recordings; *Add…* files recordings by the capture
-tool's `.json`; opening a recording sets its liquid, scale and that day's evaporation correction; *Compare* averages
-the selected samples. *Project ▸ Liquids…* and *Calibration…* edit the tables (scale from the needle's measured
-diameter). One user at a time; copy the folder to back it up or share it.
-
-Recording from a terminal (the older capture script): `libredrop-capture --video 20 --size 640x480 --fps 120 --sample sheet-A --side front
---direction MD --liquid DMC --volume 2` (installed with the .deb; needs python3-opencv, ffmpeg, v4l-utils).
-
-S is proportional to the image scale: compare samples measured at the same scale.
-
-Command line: `LibreDropCLI video FILE --scale 94.23 --at 0.1,1,10 --evaporation 0.018` prints the same values;
-`LibreDropCLI pendant FILE --scale … --bottom ROW --from T0 --to T1` gives the surface tension from the hanging drop
-before contact (only reliable for large drops and a verified scale).
-
-Planned: surface tension in the program, surface free energy for non-absorbing samples.
+![LibreDrop: a drop of water spreading on glass (the built-in example)](docs/manual-main.png)
 
 ## Install
 
-On Debian 13 and Ubuntu 24.04 the simplest way is the APT repository, which also brings updates with
-`sudo apt upgrade`:
+**[Download the latest release](https://github.com/ohlincha/libredrop/releases/latest)**
+
+| System | File |
+|---|---|
+| Windows 10, 11 | the `.exe` installer |
+| macOS (Intel and Apple Silicon) | the `.dmg` |
+| Debian 13, Ubuntu 24.04 | the `.deb`, or `sudo apt install libredrop` from the [APT repository](https://ohlincha.github.io/apt) |
+
+No instrument? *Help ▸ Open example* shows a built-in recording, and the **Simulator** at the top left has drops with a known angle.
+
+## Use
+
+1. **Open** a picture or a video, or **Measure…** with the camera. The recording starts 2 s before you press Record, so the moment of
+   contact is in it.
+2. LibreDrop finds the surface and every drop on it, and follows each drop from its contact with the surface.
+3. **Read** the angle (left, right, mean) with its ±, base width, height and volume, against time. When there is no angle, the
+   program says why and what to do.
+4. **Compare** samples: the mean and standard deviation of the drops you ticked.
+
+The [manual](docs/MANUAL.md) ([PDF](docs/LibreDrop-Manual.pdf)) has it step by step, with pictures. In the program: *Help ▸ Manual* (F1).
+
+### What it measures
+
+| | |
+|---|---|
+| **Contact angle** | Young–Laplace fit with gravity; also tangent (left and right), circle, ellipse, height–width |
+| **Baseline** | found by itself, also on curled or tilted films; or set by hand |
+| **Soaking** | angle at fixed times after contact, uptake (sorptivity, in mm/√s), time until the drop is gone |
+| **Checks** | light, focus, tilt, needle in the drop, drop at the edge, resolution |
+| **± of the angle** | from the baseline, the methods, the two sides and the blur. In drawn drops the true angle lies within twice the ± in 19 of 20 |
+| **Temperature, humidity** | from a USB thermometer (TEMPer, TEMPerHUM), shown at the bottom right and saved with each recording |
+
+How each number is worked out: [docs/METHODS.md](docs/METHODS.md).
+
+### From the command line
+
+- `LibreDropCLI video FILE -o table.csv --plot plot.png` analyses without a window; `LibreDropCLI` alone lists the commands.
+- `LibreDropCLI --remote help`: everything in the open window, for scripts and [AI assistants](AGENTS.md).
+
+Camera settings, simulator scenarios, the project folder and more commands: [docs/DETAILS.md](docs/DETAILS.md).
+
+## What has been tried
+
+| | Tried | Not yet |
+|---|---|---|
+| Analysis | drawn drops of 9 to 180°; water on glass, tape and paper | |
+| Camera of the Ossila goniometer | Linux | Windows, macOS |
+| USB thermometer | Linux | Windows, macOS |
+
+Planned: surface tension from the hanging drop in the window, surface free energy.
+
+## Build
+
+C++17, Qt 6 (Core, Gui, Widgets, Concurrent, Network), Eigen 3.4 or later, CMake 3.21 or later:
 
 ```
-sudo apt install -y curl
-sudo install -d -m 0755 /etc/apt/keyrings
-sudo curl -fsSL https://ohlincha.github.io/apt/ohlincha.gpg -o /etc/apt/keyrings/ohlincha.gpg
-echo "deb [signed-by=/etc/apt/keyrings/ohlincha.gpg] https://ohlincha.github.io/apt trixie main" \
-  | sudo tee /etc/apt/sources.list.d/ohlincha.list
-sudo apt update && sudo apt install libredrop
+cmake -S . -B build && cmake --build build && ctest --test-dir build
 ```
 
-On Ubuntu 24.04 write `noble` instead of `trixie`.
+ffmpeg comes with the installers (LGPL and static builds with their licences; sources at ffmpeg.org).
 
-Install: Debian 13 / Ubuntu 24.04 `.deb`, Windows installer, macOS `.dmg` (Intel and Apple Silicon) from the
-releases page. ffmpeg comes with it (a dependency of the .deb; inside the Windows installer and the macOS app:
-LGPL build from BtbN/FFmpeg-Builds on Windows, static builds from ffmpeg.martin-riedl.de on macOS, each with its
-license; sources at ffmpeg.org). It drives the camera on Windows and macOS and reads video formats other than
-Motion-JPEG. File ▸ Save compact copy keeps the band around the drops in grey, 5–15× smaller. Help ▸ Open
-example (or `LibreDrop --example`) shows a built-in recording, so no goniometer is needed to try it.
+[What is new](CHANGELOG.md) · MIT licence · C. André Ohlin, Umeå University
 
-Build: C++17, Qt 6 (Core, Gui, Widgets, Concurrent), Eigen 3.4+, CMake 3.21+.
-
-    cmake -S . -B build && cmake --build build && ctest --test-dir build
-
-MIT licence.
-
-Not affiliated with or endorsed by any instrument manufacturer; product names are used only to state compatibility.
+Not affiliated with any instrument manufacturer; product names only state compatibility.

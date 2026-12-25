@@ -91,9 +91,8 @@ std::vector<Device> devices() {
         d.transfer = [path](unsigned char* reply, int* n, QString* error) {
             const int fd = ::open(path.constData(), O_RDWR);
             if (fd < 0) {
-                *error = errno == EACCES ? QStringLiteral("no permission for %1: install USB Thermo Logger's udev rule "
-                                                          "(or its .deb) and replug the sensor").arg(QString::fromLocal8Bit(path))
-                                         : QStringLiteral("cannot open %1").arg(QString::fromLocal8Bit(path));
+                *error = errno == EACCES ? QStringLiteral("No access. Plug the sensor in again.")
+                                         : QStringLiteral("Not readable. Plug it in again.");
                 return false;
             }
             unsigned char buf[64];
@@ -105,7 +104,7 @@ std::vector<Device> devices() {
             const ssize_t got = ok ? ::read(fd, buf, sizeof buf) : -1;
             ::close(fd);
             if (got <= 0) {
-                *error = QStringLiteral("no reply");
+                *error = QStringLiteral("No answer. Plug it in again.");
                 return false;
             }
             *n = int(std::min<ssize_t>(got, 8));
@@ -149,7 +148,8 @@ std::vector<Device> devices() {
             HANDLE h = CreateFileW(wpath.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                                    OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
             if (h == INVALID_HANDLE_VALUE) {
-                *error = QStringLiteral("cannot open the sensor (error %1)").arg(GetLastError());
+                *error = GetLastError() == ERROR_ACCESS_DENIED || GetLastError() == ERROR_SHARING_VIOLATION
+                             ? QStringLiteral("In use. Close the other program.") : QStringLiteral("Not readable. Plug it in again.");
                 return false;
             }
             USHORT inLen = 9, outLen = 9;
@@ -181,7 +181,7 @@ std::vector<Device> devices() {
             bool ok = io(true, out.data(), outLen, &done) && io(false, in.data(), inLen, &done) && done > 1;
             CloseHandle(h);
             if (!ok) {
-                *error = QStringLiteral("no reply");
+                *error = QStringLiteral("No answer. Plug it in again.");
                 return false;
             }
             *n = int(std::min<DWORD>(done - 1, 8));   // without the report ID byte
@@ -231,7 +231,7 @@ std::vector<Device> devices() {
         CFRetain(d);
         x.transfer = [d](unsigned char* reply, int* n, QString* error) {
             if (IOHIDDeviceOpen(d, kIOHIDOptionsTypeNone) != kIOReturnSuccess) {
-                *error = QStringLiteral("cannot open the sensor (System Settings ▸ Privacy & Security ▸ Input Monitoring)");
+                *error = QStringLiteral("No access. Allow LibreDrop in System Settings ▸ Privacy & Security ▸ Input Monitoring.");
                 return false;
             }
             MacReply r;
@@ -245,7 +245,7 @@ std::vector<Device> devices() {
             IOHIDDeviceRegisterInputReportCallback(d, buf, sizeof buf, nullptr, nullptr);   // (r and buf end here)
             IOHIDDeviceClose(d, kIOHIDOptionsTypeNone);
             if (!ok || r.n == 0) {
-                *error = QStringLiteral("no reply");
+                *error = QStringLiteral("No answer. Plug it in again.");
                 return false;
             }
             *n = std::min(r.n, 8);
@@ -283,6 +283,12 @@ bool decodeThermo(int pid, const unsigned char* b, int n, double* t, double* rh)
 
 std::vector<ThermoReading> readThermometers() {
     std::vector<ThermoReading> out;
+    if (qEnvironmentVariableIsSet("LIBRE_SIMULATED_THERMOMETER")) {   // demonstrations and pictures
+        ThermoReading r;
+        r.model = QStringLiteral("Simulated"), r.temperature = 23.6, r.humidity = 41;
+        out.push_back(r);
+        return out;
+    }
     const QJsonObject settings = loggerSettings();
     for (const Device& d : devices()) {
         ThermoReading r;
@@ -297,7 +303,7 @@ std::vector<ThermoReading> readThermometers() {
             r.temperature = t + c[QStringLiteral("temperature_offset")].toDouble(0);
             if (std::isfinite(h)) r.humidity = std::clamp(h + c[QStringLiteral("humidity_offset")].toDouble(0), 0.0, 100.0);
         } else if (r.error.isEmpty()) {
-            r.error = QStringLiteral("unexpected reply");
+            r.error = QStringLiteral("Not readable. Plug it in again.");
         }
         out.push_back(r);
     }

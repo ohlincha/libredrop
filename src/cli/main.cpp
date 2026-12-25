@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <cstdio>
 
+#include "gui/remoteclient.h"
 #include "core/camera.h"
 #include "core/drop.h"
 #include "core/recorder.h"
@@ -97,8 +98,10 @@ int main(int argc, char** argv) {
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");   // plots need fonts
     QGuiApplication app(argc, argv);
     const QStringList a = app.arguments().mid(1);
+    if (a.value(0) == QLatin1String("--remote")) return dropRemote(a.mid(1));   // the open window (help: all commands)
     if (a.isEmpty() || a[0] == QLatin1String("--help")) {
-        out(QStringLiteral("LibreDropCLI analyze IMAGE... [--scale PX_PER_MM --density KG_M3 --tension MN_M]\n"
+        out(QStringLiteral("LibreDropCLI --remote COMMAND [arguments]   (drives the open window; --remote help: all commands)\n"
+                           "LibreDropCLI analyze IMAGE... [--scale PX_PER_MM --density KG_M3 --tension MN_M]\n"
                            "LibreDropCLI scene IMAGE... [same options]\n"
                            "LibreDropCLI video FILE|IMAGES... [same options] [--step N] [--start S] [--end S] [--fps F] "
                            "[-o CSV] [--plot PNG] [--drops 2,3]\n"

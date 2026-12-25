@@ -22,6 +22,7 @@ struct CompareSettings {
 
 class CompareDialog : public QDialog {
     Q_OBJECT
+    friend class Remote;
 public:
     bool busy() const { return watcher_.isRunning(); }   // analysing (no sign-out)
     CompareDialog(CompareSettings settings, QWidget* parent = nullptr);
@@ -39,9 +40,11 @@ private:
         std::vector<Drop> drops;
     };
     void analyseAll();
+    void removeFile(int index);
     void rebuild();          // tree from files_
     void updateSummary();    // per sample, from the ticked drops
     void exportCsv();
+    void exportCsvTo(const QString& path);
     QString defaultSample(const QString& path) const;
 
     CompareSettings settings_;

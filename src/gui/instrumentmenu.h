@@ -1,6 +1,6 @@
 #pragma once
 // The instrument menu, the same control in every program: at the top left of the window,
-//   Files only (at the first start) · the program's instruments · Simulator (last).
+//   No camera (only while none is there) · the program's instruments · Simulator (last).
 // The last choice is selected again at the next start (remember, restore), except the simulator.
 // Choosing never connects to an instrument by itself: the program shows its Connect button for that. An instrument
 // found without sending it anything (setDetected) is selected as long as the user has not chosen.
@@ -9,6 +9,7 @@
 #include <QComboBox>
 #include <QKeyEvent>
 #include <QList>
+#include <QListView>
 #include <QPair>
 #include <QString>
 #include <QWheelEvent>
@@ -23,10 +24,10 @@ public:
     explicit InstrumentMenu(const QList<QPair<QString, QString>> &instruments, QWidget *parent = nullptr) : QComboBox(parent) {
         setObjectName(QStringLiteral("instrumentMenu"));
         setAccessibleName(QStringLiteral("Instrument"));
-        setToolTip(QStringLiteral("Instrument, simulator, or files only"));
+        setToolTip(QStringLiteral("Camera or simulator"));
         setSizeAdjustPolicy(QComboBox::AdjustToContents);
         setMinimumWidth(170);
-        addItem(QStringLiteral("Files only"), filesKey());
+        addItem(QStringLiteral("No camera"), filesKey());
         for (const auto &i : instruments) addItem(i.second, i.first);
         addItem(QStringLiteral("Simulator"), simulatorKey());
         key_ = base_ = filesKey();
@@ -52,7 +53,7 @@ public:
     // the user chose: (new, old); false refuses, and the menu goes back to the old one
     std::function<bool(const QString &to, const QString &from)> chosen;
 
-    // called with the choice to select again at the next start: files only or an instrument, never the simulator
+    // called with the choice to select again at the next start: none or an instrument, never the simulator
     std::function<void(const QString &key)> remember;
     // at the start: the choice kept last time. It connects nothing, and a detected instrument still goes before it.
     void restore(const QString &key) {
@@ -64,7 +65,7 @@ public:
     // called before the list opens (a program whose instruments come and go lists them again: setInstruments)
     std::function<void()> opening;
 
-    // the instruments between Files only and Simulator; the one selected stays, also when it is not among them
+    // the instruments between No camera and Simulator; the one selected stays, also when it is not among them
     void setInstruments(const QList<QPair<QString, QString>> &instruments) {
         const QString keep = key_, keepText = currentText();
         while (count() > 2) removeItem(1);
@@ -75,6 +76,7 @@ public:
         }
         if (!there) insertItem(count() - 1, keepText, keep);
         put(keep);
+        if (auto *l = qobject_cast<QListView *>(view())) l->setRowHidden(0, !instruments.isEmpty());
     }
 
     // set by the program (connected from elsewhere, a demonstration): no call to chosen
@@ -83,7 +85,7 @@ public:
         if (findData(key) < 0) return;
         byHand_ = true;
         put(key);
-        if (remembered && key != filesKey()) keep(key);   // (files only here: a simulator that has gone, not a choice)
+        if (remembered && key != filesKey()) keep(key);   // (none here: a simulator that has gone, not a choice)
     }
     // as if the user chose it
     void choose(const QString &key) {

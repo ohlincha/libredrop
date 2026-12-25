@@ -4,6 +4,7 @@
 #include "mainwindow.h"
 
 #include "gui/loginpage.h"
+#include "gui/say.h"
 #include "library.h"
 #include "gui/usagerecorder.h"
 #include "gui/usagewindow.h"
@@ -209,7 +210,7 @@ void MainWindow::signIn(const ld::User& user) {
     signedIn_ = true;
     QString e;
     if (!rec(recorder_)->signIn(dataRoot(), user.name, user.slug, user.group, &e)) {
-        if (ld::gui::dialogsEnabled()) QMessageBox::warning(this, tr("Usage log"), e);
+        if (ld::gui::said() || ld::gui::dialogsEnabled()) ld::gui::sayWarning(this, tr("Usage log"), e);
         else statusBar()->showMessage(tr("Usage log: %1").arg(e), 10000);
     }
     idleClock_.restart();

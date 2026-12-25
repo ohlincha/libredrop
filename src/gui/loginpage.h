@@ -20,6 +20,8 @@ public:
     bool eventFilter(QObject* o, QEvent* e) override;
     void start();                                      // sign in the selected user (Start, or Enter)
 
+    QString shownNotes() const;                        // the last user and their notes
+
 signals:
     void signIn(const ld::User& user);
 

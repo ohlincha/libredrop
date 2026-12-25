@@ -1,4 +1,5 @@
 #include "gui/loginpage.h"
+#include "gui/say.h"
 
 #include "core/usage.h"
 #include "gui/usertheme.h"
@@ -151,7 +152,7 @@ void LoginPage::reload(const QString& dataRoot, const QString& instrument) {
     m_store = UserStore(dataRoot);
     QString e;
     if (!m_store.load(&e)) {
-        if (dialogsEnabled()) QMessageBox::warning(this, "Users", e);
+        if (said() || dialogsEnabled()) sayWarning(this, "Users", e);
         m_last->setText(e.toHtmlEscaped());
     }
     const QVector<UsageRow> rows = usage::read(dataRoot);
@@ -177,6 +178,8 @@ void LoginPage::reload(const QString& dataRoot, const QString& instrument) {
         if (m_list->item(i)->data(Qt::UserRole).toString() == lastSlug) m_list->setCurrentRow(i);
     m_search->setFocus();
 }
+
+QString LoginPage::shownNotes() const { return m_last->text() + QStringLiteral("<br>") + m_notes->text(); }
 
 void LoginPage::filter() {
     const QString q = nameKey(m_search->text());

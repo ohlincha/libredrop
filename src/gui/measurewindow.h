@@ -103,6 +103,7 @@ struct MeasureContext {
 
 class MeasureWindow : public QWidget {
     Q_OBJECT
+    friend class Remote;
 public:
     MeasureWindow(MeasureContext ctx, QWidget* parent = nullptr);
     ~MeasureWindow() override;

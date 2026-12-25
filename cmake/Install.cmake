@@ -51,6 +51,8 @@ else()
     install(FILES resources/icon.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
             RENAME io.github.ohlincha.libredrop.svg)
   endif()
+  # USB thermometers for the logged-in user (/usr/lib/udev/rules.d)
+  install(FILES packaging/linux/60-libredrop-thermometer.rules DESTINATION lib/udev/rules.d)
   install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/libredrop RENAME copyright)
 
   set(CPACK_GENERATOR DEB)

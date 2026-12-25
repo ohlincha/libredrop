@@ -27,7 +27,11 @@ signals:
     void openRecording(const QString& absolutePath);
     void compare(const QStringList& absolutePaths, const QStringList& sampleNames);
 
+public:
+    void addRecordings(const QStringList& paths, bool copy);
+
 private:
+    friend class Remote;
     void edit(QTreeWidgetItem* it);
     void compareSelected();
 

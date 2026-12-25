@@ -11,6 +11,7 @@ public:
     explicit PlotWidget(QWidget* parent = nullptr);
     void setSeries(const ld::SeriesSet& s);
     void setCursor(double t);              // video time, s
+    double cursorTime() const { return style_.cursor; }
     void setHighlight(int id);
     void setSinceContact(bool on);
     bool sinceContact() const { return style_.sinceContact; }

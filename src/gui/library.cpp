@@ -1,3 +1,4 @@
+#include "gui/say.h"
 #include "library.h"
 
 #include <QCheckBox>
@@ -72,7 +73,7 @@ void LibraryPanel::setProject(std::optional<ld::Project> p) {
 bool LibraryPanel::save() {
     QString err;
     if (project_ && !project_->save(&err)) {
-        QMessageBox::warning(this, tr("Project"), err);
+        ld::gui::sayWarning(this, tr("Project"), err);
         return false;
     }
     refresh();
@@ -152,13 +153,18 @@ void LibraryPanel::addRecordings(const QStringList& paths) {
         if (b == QMessageBox::Cancel) return;
         copy = b == QMessageBox::Yes;
     }
+    addRecordings(paths, copy);
+}
+
+void LibraryPanel::addRecordings(const QStringList& paths, bool copy) {
+    if (!project_) return;
     QStringList problems;
     for (const QString& p : paths) {
         QString err;
         if (!project_->addRecording(p, copy, nullptr, &err)) problems << err;
     }
     save();
-    if (!problems.isEmpty()) QMessageBox::information(this, tr("Add recordings"), problems.join(QLatin1Char('\n')));
+    if (!problems.isEmpty()) ld::gui::sayInfo(this, tr("Add recordings"), problems.join(QLatin1Char('\n')));
 }
 
 void LibraryPanel::edit(QTreeWidgetItem* it) {
@@ -192,7 +198,7 @@ void LibraryPanel::edit(QTreeWidgetItem* it) {
         if (d.exec() != QDialog::Accepted) return;
         const QString nn = name->text().trimmed();
         if (nn.isEmpty() || (nn != old && project_->sample(nn))) {
-            QMessageBox::warning(this, tr("Sample"), tr("The name must be new and not empty."));
+            ld::gui::sayWarning(this, tr("Sample"), tr("The name must be new and not empty."));
             return;
         }
         s->name = nn, s->material = material->text(), s->batch = batch->text(), s->side = side->text();
@@ -255,7 +261,7 @@ void LibraryPanel::compareSelected() {
         }
     }
     if (paths.isEmpty()) {
-        QMessageBox::information(this, tr("Compare"), tr("No recordings selected (glass references are left out)."));
+        ld::gui::sayInfo(this, tr("Compare"), tr("No recordings selected (glass references are left out)."));
         return;
     }
     emit compare(paths, names);

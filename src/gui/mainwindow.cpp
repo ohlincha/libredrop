@@ -1,3 +1,5 @@
+#include "gui/say.h"
+#include "gui/remote.h"
 #include "mainwindow.h"
 
 #include "comparedialog.h"
@@ -49,6 +51,7 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QThreadPool>
+#include <QThread>
 #include <QTimer>
 #include <QDockWidget>
 #include <QRegularExpression>
@@ -62,6 +65,7 @@
 #include <QToolBar>
 #include <QtConcurrent>
 #include <algorithm>
+#include <utility>
 #include <cmath>
 
 #include "frameview.h"
@@ -152,29 +156,18 @@ void MainWindow::buildUi() {
     });
     proj->addAction(tr("&Calibration…"), this, [this] {
         if (!library_->hasProject()) {   // no project: the scale comes from the needle (Measurement)
-            QMessageBox::information(this, tr("Calibration"),
+            ld::gui::sayInfo(this, tr("Calibration"),
                                      tr("Enter the needle's outer diameter under Measurement (needle Ø) to set the scale."));
             return;
         }
-        auto needle = [this]() -> double {   // the needle's width in the frame at the slider (above the surface)
-            if (path_.isEmpty() || isImage_) return ld::kNaN;
-            ld::GrayImage g;
-            QString err;
-            if (!ld::readFrameAt(path_, info_, slider_->value(), &g, &err)) return ld::kNaN;
-            const ld::Baseline& sf = result_.surface;   // above the surface everywhere (tilted or set by hand)
-            const int bottom = haveResult_ ? int(std::min(sf.p0.y - std::tan(sf.angle) * sf.p0.x,
-                                                          sf.p0.y + std::tan(sf.angle) * (g.w - 1 - sf.p0.x))) - 5 : g.h;
-            const ld::PendantResult r = ld::analyzePendant(ld::crop(g, 0, 0, g.w, std::clamp(bottom, 20, g.h)), {});
-            return r.needleWidthPx;
-        };
-        if (editCalibrations(this, library_->project(), info_.w, scale_->value(), needle)) {
+        if (editCalibrations(this, library_->project(), info_.w, scale_->value(), [this] { return shownNeedlePx(); })) {
             library_->save();
             applyProjectContext();
         }
     });
     proj->addAction(tr("&Add recordings…"), this, [this] {
         if (!library_->hasProject()) {
-            QMessageBox::information(this, tr("Project"), tr("Open or make a project first (Project ▸ New project…)."));
+            ld::gui::sayInfo(this, tr("Project"), tr("Open or make a project first (Project ▸ New project…)."));
             return;
         }
         library_->addRecordings(QFileDialog::getOpenFileNames(this, tr("Add recordings"), QString(),
@@ -192,7 +185,7 @@ void MainWindow::buildUi() {
     })->setObjectName(QStringLiteral("methodsHelp"));
     help->addAction(tr("Open &example (water on glass)"), this, &MainWindow::openExample);
     help->addAction(tr("&Measuring separators…"), this, [this] {
-        QMessageBox::information(this, tr("Measuring separators"), tr(
+        ld::gui::sayInfo(this, tr("Measuring separators"), tr(
             "<p><b>1. Set up</b> (once per camera mode): the scale, and the liquid (Measurement ▸ Liquid).</p>"
             "<p><b>2. Glass first</b> (once per liquid and day): record a drop of the liquid on a clean glass slide for "
             "as long as you will record on the separators. Open it, analyse, then Soaking tab ▸ <i>Use as glass "
@@ -245,12 +238,14 @@ void MainWindow::buildUi() {
         setCameras(cameraWatcher_.result());
     });
     look();
+    remote_ = new Remote(this);
 
     // left: frame and time slider
     view_ = new FrameView;
     slider_ = new QSlider(Qt::Horizontal);
     slider_->setEnabled(false);
     timeLabel_ = new QLabel;
+    timeLabel_->setObjectName(QStringLiteral("frameTime"));
     timeLabel_->setMinimumWidth(170);
     playButton_ = new QToolButton;
     playButton_->setObjectName(QStringLiteral("play"));
@@ -295,7 +290,7 @@ void MainWindow::buildUi() {
     step_ = new QSpinBox;
     step_->setRange(1, 1000);
     step_->setPrefix(tr("1 in "));
-    step_->setSpecialValueText(tr("all"));
+    step_->setSpecialValueText(tr("every frame"));
     step_->setToolTip(tr("Measure every n-th frame (1: all)."));
     soakTimes_ = new QLineEdit(QStringLiteral("0.1, 1, 10"));
     soakTimes_->setToolTip(tr("Times after contact (s) at which the angle is reported in the Soaking tab"));
@@ -351,7 +346,7 @@ void MainWindow::buildUi() {
     baseByHand_->setToolTip(tr("Drag the blue line onto the surface; untick to find it automatically."));
     baseByHand_->setEnabled(false);   // until a recording is open
     auto* br = new QHBoxLayout;
-    auto* framesLabel = new QLabel(tr("Frames measured"));
+    auto* framesLabel = new QLabel(tr("Measure"));
     br->addWidget(baseByHand_, 1);
     br->addWidget(framesLabel);
     br->addWidget(step_);
@@ -359,9 +354,9 @@ void MainWindow::buildUi() {
     connect(baseByHand_, &QCheckBox::toggled, this, &MainWindow::baselineByHandToggled);
     connect(view_, &FrameView::baselineEdited, this, &MainWindow::baselineEdited);
     auto* sr = new QHBoxLayout;
-    sr->addWidget(new QLabel(tr("angle at")));
+    sr->addWidget(new QLabel(tr("angles")));
     sr->addWidget(soakTimes_, 1);
-    sr->addWidget(new QLabel(tr("s; evaporation")));
+    sr->addWidget(new QLabel(tr("s after contact   Evaporation rate")));
     sr->addWidget(evaporation_);
     form->addRow(tr("Soaking"), sr);
     showVideoRows_ = [this, form, sr, framesLabel](bool on) { form->setRowVisible(sr, on), framesLabel->setVisible(on), step_->setVisible(on); };
@@ -386,7 +381,7 @@ void MainWindow::buildUi() {
     table_->setRootIsDecorated(false);
     // all the columns from the start, so that the panel has its width from the start (it used to widen when the
     // first change rebuilt the table: changing the scale, clicking the header)
-    table_->setHeaderLabels({tr("Drop"), tr("Contact (s)"), tr("At"), tr("Angle (°)"), tr("Left (°)"), tr("Right (°)"),
+    table_->setHeaderLabels({tr("Drop"), tr("Contact at (s)"), tr("Moment"), tr("Angle (°)"), tr("Left (°)"), tr("Right (°)"),
                              tr("Base (mm)"), tr("Height (mm)"), tr("Volume (µL)"), tr("Frames")});
     table_->setToolTip(tr("<p>Tick the drops that count: only those are plotted and exported.</p>"));
     table_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -396,6 +391,7 @@ void MainWindow::buildUi() {
     checks_->setTextFormat(Qt::RichText);
     checks_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     plot_ = new PlotWidget;
+    plot_->setObjectName(QStringLiteral("timePlot"));
     sinceContact_ = new QCheckBox(tr("Time from each drop's contact with the surface (t = 0 at touch)"));
 
     auto* right = new QWidget;
@@ -477,9 +473,9 @@ void MainWindow::buildUi() {
     frameTimer_->setInterval(60);
     connect(frameTimer_, &QTimer::timeout, this, [this] { showFrame(slider_->value()); });
     connect(slider_, &QSlider::valueChanged, this, [this](int v) {
+        if (playTimer_->isActive()) return showFrame(v);   // (the latest request wins while a frame is being read; the time comes with the picture)
         timeLabel_->setText(tr("%1 s  (frame %2)").arg(frameTime(v), 0, 'f', 2).arg(v));
-        if (playTimer_->isActive()) showFrame(v);   // (the latest request wins while a frame is being read)
-        else frameTimer_->start();
+        frameTimer_->start();
     });
     playTimer_ = new QTimer(this);
     playTimer_->setInterval(15);
@@ -657,6 +653,7 @@ void MainWindow::setCameras(const std::vector<ld::CameraInfo>& cameras) {
         items << qMakePair(c.id, c.name);
         if (c.id == last) found = c.id;
     }
+    if (found.isEmpty() && !items.isEmpty()) found = items.first().first;   // found by itself
     const bool open = measure_ && measure_->isVisible();   // (a live view keeps its camera in the menu)
     if (found.isEmpty() && !open) instrument_->setDetected({});   // the one selected before is gone
     QStringList before, after;
@@ -665,6 +662,7 @@ void MainWindow::setCameras(const std::vector<ld::CameraInfo>& cameras) {
     for (int i = 0; i < instrument_->count(); ++i) after << instrument_->itemData(i).toString();
     if (!found.isEmpty() && !open && !instrument_->view()->isVisible()) instrument_->setDetected(found);
     if (before != after) instrument_->reopen();
+    if (!open && instrument_->filesOnly() && !items.isEmpty()) instrument_->select(found, false);
     updateInstrument();
 }
 
@@ -675,7 +673,7 @@ void MainWindow::updateInstrument() {
     instrument_->setEnabled(!(measure_ && measure_->isRecording()));
     measureAction_->setEnabled(!files);
     measureButton_->setEnabled(!files);
-    measureButton_->setToolTip(files ? tr("Choose a camera or the simulator at the top left") : tr("Live camera: record a drop (Ctrl+M)"));
+    measureButton_->setToolTip(files ? tr("No camera found. Plug it in, or choose the simulator at the top left.") : tr("Live camera: record a drop (Ctrl+M)"));
 }
 
 void MainWindow::openMeasure() {
@@ -778,7 +776,7 @@ bool MainWindow::openProject(const QString& dir) {
     ld::Project p;
     QString err;
     if (!ld::Project::load(dir, &p, &err)) {
-        QMessageBox::warning(this, tr("Open project"), err);
+        ld::gui::sayWarning(this, tr("Open project"), err);
         return false;
     }
     library_->setProject(std::move(p));
@@ -796,7 +794,7 @@ void MainWindow::newProject() {
     ld::Project p;
     QString err;
     if (!ld::Project::create(dir, QFileInfo(dir).fileName(), &p, &err)) {
-        QMessageBox::warning(this, tr("New project"), err);
+        ld::gui::sayWarning(this, tr("New project"), err);
         return;
     }
     openProject(dir);
@@ -805,6 +803,19 @@ void MainWindow::newProject() {
 
 ld::Recording* MainWindow::currentRecording() {
     return library_ && library_->hasProject() && !path_.isEmpty() ? library_->recordingFor(path_) : nullptr;
+}
+
+// the needle's width in the frame at the slider (above the surface)
+double MainWindow::shownNeedlePx() const {
+    if (path_.isEmpty() || isImage_) return ld::kNaN;
+    ld::GrayImage g;
+    QString err;
+    if (!ld::readFrameAt(path_, info_, slider_->value(), &g, &err)) return ld::kNaN;
+    const ld::Baseline& sf = result_.surface;   // above the surface everywhere (tilted or set by hand)
+    const int bottom = haveResult_ ? int(std::min(sf.p0.y - std::tan(sf.angle) * sf.p0.x,
+                                                  sf.p0.y + std::tan(sf.angle) * (g.w - 1 - sf.p0.x))) - 5 : g.h;
+    const ld::PendantResult r = ld::analyzePendant(ld::crop(g, 0, 0, g.w, std::clamp(bottom, 20, g.h)), {});
+    return r.needleWidthPx;
 }
 
 void MainWindow::applyProjectContext() {
@@ -844,7 +855,9 @@ void MainWindow::readConditions() {
 void MainWindow::conditionsRead() {
     const std::vector<ld::ThermoReading> all = thermoWatcher_.result();
     if (all.empty()) {
-        conditions_->setVisible(false);
+        conditions_->setText(tr("No thermometer "));
+        conditions_->setToolTip(tr("No USB thermometer found. Plug it in."));
+        conditions_->setVisible(true);
         room_ = {};
         return;
     }
@@ -861,7 +874,7 @@ void MainWindow::conditionsRead() {
         conditions_->setText(QStringLiteral("🌡 %1 °C%2 ").arg(room.temperature, 0, 'f', 1)
                                  .arg(std::isfinite(room.humidity) ? QStringLiteral(" · %1 %RH").arg(room.humidity, 0, 'f', 0) : QString()));
     else
-        conditions_->setText(tr("🌡 sensor: %1 ").arg(all.front().error.left(40)));
+        conditions_->setText(tr("🌡 %1 ").arg(all.front().error));
     conditions_->setVisible(true);
     if (library_->hasProject() && std::isfinite(room.temperature) &&
         (!lastConditionsLog_.isValid() || lastConditionsLog_.secsTo(QDateTime::currentDateTime()) >= 55)) {
@@ -932,7 +945,7 @@ void MainWindow::updateSoakHint() {
 void MainWindow::useAsGlassReference() {
     if (!haveResult_ || isImage_) return;
     if (!(scale_->value() > 0)) {
-        QMessageBox::information(this, tr("Glass reference"), tr("Set the scale first."));
+        ld::gui::sayInfo(this, tr("Glass reference"), tr("Set the scale first."));
         return;
     }
     const ld::SeriesSet set = ld::seriesOf(result_, resultUnits_);
@@ -946,13 +959,13 @@ void MainWindow::useAsGlassReference() {
         absorbed |= std::isfinite(ld::soak(d, ld::soakOptionsOf(soakOptions(), result_, d.id)).absorbedAfter);
     }
     if (rates.empty()) {
-        QMessageBox::information(this, tr("Glass reference"), tr("No drop in this recording has a measured volume after release."));
+        ld::gui::sayInfo(this, tr("Glass reference"), tr("No drop in this recording has a measured volume after release."));
         return;
     }
     std::sort(rates.begin(), rates.end());
     const double e = rates[rates.size() / 2];
     if (absorbed || e <= 0) {
-        QMessageBox::warning(this, tr("Glass reference"),
+        ld::gui::sayWarning(this, tr("Glass reference"),
                              absorbed ? tr("A drop was absorbed in this recording. The value was not used.")
                                       : tr("The drops did not lose volume (%1 µL/s). The value was not used.").arg(-e, 0, 'g', 3));
         return;
@@ -998,7 +1011,7 @@ void MainWindow::openExample() {
     QFile::setPermissions(f, QFile::ReadOwner | QFile::WriteOwner);
     QFile::remove(f);
     if (!QFile::copy(QStringLiteral(":/examples/water_on_glass.mkv"), f)) {
-        QMessageBox::warning(this, tr("Example"), tr("Cannot write %1").arg(f));
+        ld::gui::sayWarning(this, tr("Example"), tr("Cannot write %1").arg(f));
         return;
     }
     QFile::setPermissions(f, QFile::ReadOwner | QFile::WriteOwner);
@@ -1090,7 +1103,7 @@ void MainWindow::openFile(const QString& path) {
         info_ = ld::probeVideo(path);
         QApplication::restoreOverrideCursor();
         if (!info_.error.isEmpty()) {
-            QMessageBox::warning(this, tr("Cannot open"), info_.error);
+            ld::gui::sayWarning(this, tr("Cannot open"), info_.error);
             statusBar()->clearMessage();
             return;
         }
@@ -1356,17 +1369,18 @@ void MainWindow::updateTable() {
     // Same columns for an image and a video. A video has two lines per drop (at release from the needle; at the end)
     // plus contact time and frame count; units in the header, numbers in the cells.
     QStringList head{tr("Drop")};
-    if (!isImage_) head << tr("Contact (s)") << tr("At");
+    if (!isImage_) head << tr("Contact at (s)") << tr("Moment");
     head << tr("Angle (°)") << tr("Left (°)") << tr("Right (°)") << tr("Base (%1)").arg(L) << tr("Height (%1)").arg(L)
          << tr("Volume (%1)").arg(V);
-    if (!isImage_) head << tr("Frames");
+    if (!isImage_) head << tr("Frames used");
     table_->setColumnCount(int(head.size()));
     table_->setHeaderLabels(head);
     const int c0 = isImage_ ? 1 : 3;   // first value column
     table_->headerItem()->setToolTip(c0, tr("Contact angle from the Young–Laplace fit of the whole outline; ±: if the baseline is a little off"));
     table_->headerItem()->setToolTip(c0 + 1, tr("Tangent at the left contact point"));
     table_->headerItem()->setToolTip(c0 + 2, tr("Tangent at the right contact point"));
-    if (!isImage_) table_->headerItem()->setToolTip(1, tr("Time the drop touched the surface"));
+    if (!isImage_) table_->headerItem()->setToolTip(1, tr("Time in the recording at which the drop touched the surface"));
+    if (!isImage_) table_->headerItem()->setToolTip(9, tr("Frames in which this drop was measured"));
     for (const ld::DropSeries& d : set.drops) {
         const ld::TrackSummary s = ld::summarize(d);
         auto* it = new QTreeWidgetItem(table_);
@@ -1623,24 +1637,28 @@ void MainWindow::showFrame(int index) {
         } else if (!ld::readFrameAt(path, info, index, &g, &err)) {
             g = {};
         }
+        if (const int ms = qEnvironmentVariableIntValue("LIBREDROP_SLOW_FRAMES")) QThread::msleep(ms);   // testing: a slow computer
         std::optional<ld::Scene> scene;
         if (!g.empty()) {
             shown = ld::toQImage(g);
             scene = ld::analyzeScene(g, so);
         }
-        QMetaObject::invokeMethod(qApp, [self, gen, index, shown, scene] {
-            if (self) self->frameReady(gen, index, shown, scene);
+        QMetaObject::invokeMethod(qApp, [self, path, gen, index, shown, scene] {
+            if (self) self->frameReady(path, gen, index, shown, scene);
         }, Qt::QueuedConnection);
     });
 }
 
-void MainWindow::frameReady(int generation, int index, const QImage& image, const std::optional<ld::Scene>& scene) {
+void MainWindow::frameReady(const QString& path, int generation, int index, const QImage& image, const std::optional<ld::Scene>& scene) {
+    // Shown even when a later frame is wanted already: on a slow computer playing would show no picture at all otherwise
     frameBusy_ = false;
-    if (pendingFrame_ >= 0) {
-        showFrame(pendingFrame_);
-        return;
-    }
-    if (generation != frameGeneration_) return;
+    const int next = std::exchange(pendingFrame_, -1);
+    if (path == path_ && generation == frameGeneration_) displayFrame(index, image, scene);
+    if (next >= 0) showFrame(next);
+}
+
+void MainWindow::displayFrame(int index, const QImage& image, const std::optional<ld::Scene>& scene) {
+    timeLabel_->setText(tr("%1 s  (frame %2)").arg(frameTime(index), 0, 'f', 2).arg(index));   // of the picture shown
     // track id of each drop in this frame: the track's point at this frame with the same position
     QList<int> ids;
     if (scene) {
@@ -1726,11 +1744,14 @@ void MainWindow::exportTable() {
     const QString def = QFileInfo(path_).completeBaseName() + QStringLiteral(".csv");
     const QString f = QFileDialog::getSaveFileName(this, tr("Export table"), QFileInfo(st.value("lastDir").toString(), def).filePath(),
                                                    tr("CSV (*.csv)"));
-    if (f.isEmpty()) return;
+    if (!f.isEmpty()) exportTableTo(f);
+}
+
+void MainWindow::exportTableTo(const QString& f) {
     QFile out(f);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
         out.write(ld::tracksCsv(result_, resultUnits_, chosenIds()).toUtf8()) < 0) {
-        QMessageBox::warning(this, tr("Export"), tr("Cannot write %1").arg(f));
+        ld::gui::sayWarning(this, tr("Export"), tr("Cannot write %1").arg(f));
         return;
     }
     statusBar()->showMessage(tr("Table written to %1").arg(f), 5000);
@@ -1742,7 +1763,10 @@ void MainWindow::exportPlot() {
     const QString def = QFileInfo(path_).completeBaseName() + QStringLiteral(".png");
     const QString f = QFileDialog::getSaveFileName(this, tr("Export plot"), QFileInfo(st.value("lastDir").toString(), def).filePath(),
                                                    tr("PNG image (*.png)"));
-    if (f.isEmpty()) return;
+    if (!f.isEmpty()) exportPlotTo(f);
+}
+
+void MainWindow::exportPlotTo(const QString& f) {
     ld::SeriesSet set = ld::seriesOf(result_, resultUnits_);
     ld::selectDrops(&set, chosenIds());
     QImage img(1600, 1200, QImage::Format_RGB32);
@@ -1753,7 +1777,7 @@ void MainWindow::exportPlot() {
     ps.fontPx = 18;
     ld::drawSeries(p, img.rect(), set, ps);
     p.end();
-    if (!img.save(f)) QMessageBox::warning(this, tr("Export"), tr("Cannot write %1").arg(f));
+    if (!img.save(f)) ld::gui::sayWarning(this, tr("Export"), tr("Cannot write %1").arg(f));
     else statusBar()->showMessage(tr("Plot written to %1").arg(f), 5000);
 }
 
@@ -1799,14 +1823,19 @@ void MainWindow::saveCompact() {
                                                      fi.dir().filePath(fi.completeBaseName() + tr("_compact.mkv")),
                                                      tr("Matroska video (*.mkv)"));
     if (out.isEmpty()) return;
-    if (QFileInfo(out).canonicalFilePath() == fi.canonicalFilePath()) {
-        QMessageBox::warning(this, tr("Save compact copy"), tr("Choose another file name than the recording's own."));
-        return;
-    }
     ld::CompactOptions co;
     co.quality = quality->value();
     co.y0 = std::min(y0->value(), y1->value()), co.y1 = std::max(y0->value(), y1->value());
     co.step = stepBox->value();
+    saveCompactTo(out, co);
+}
+
+void MainWindow::saveCompactTo(const QString& out, ld::CompactOptions co) {
+    const QFileInfo fi(path_);
+    if (QFileInfo(out).canonicalFilePath() == fi.canonicalFilePath()) {
+        ld::gui::sayWarning(this, tr("Save compact copy"), tr("Choose another file name than the recording's own."));
+        return;
+    }
     cancel_ = std::make_shared<std::atomic<bool>>(false);
     co.cancel = cancel_.get();
     const auto cancelFlag = cancel_;

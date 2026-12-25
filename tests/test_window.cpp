@@ -1,13 +1,19 @@
-// The window with the instrument menu: a camera found is selected but never started, files only measures nothing, the
+// The window with the instrument menu: a camera found is selected but never started, no camera measures nothing, the
 // simulator records, and the choice is locked while it does.
 #include "gui/instrumentmenu.h"
 #include "core/recorder.h"
+#include "gui/remote.h"
+#include "gui/remoteclient.h"
+#include <QLocalServer>
 #include "gui/mainwindow.h"
+#include "gui/plotwidget.h"
 
 #include <QCoreApplication>
 #include <QBuffer>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QLabel>
+#include <QSet>
 #include <QPainter>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -37,15 +43,176 @@ private slots:
         qputenv("LIBREDROP_NO_THERMO", "1");
         qputenv("LIBREDROP_FFMPEG_CAMERA", "lavfi:testsrc2");   // a camera that is always there (listed, never opened here)
     }
+    // on a computer slower than the recording the pictures come later, but they are shown, each with its own time
+    void playsOnASlowComputer() {
+        qputenv("LIBREDROP_REMOTE", "libredrop-test-slow-" + QByteArray::number(QCoreApplication::applicationPid()));
+        const auto normal = qScopeGuard([] { qunsetenv("LIBREDROP_SLOW_FRAMES"); });
+        MainWindow w;
+        w.show();
+        Remote& r = *w.remote();
+        const auto good = [&](const QStringList& a) { return r.handle({{"cmd", a[0]}, {"args", QJsonArray::fromStringList(a.mid(1))}, {"cwd", dir_.path()}})["ok"].toBool(); };
+        QVERIFY(good({"open", "example"}) && good({"wait", "120"}));
+        good({"stop"});
+        QVERIFY(good({"frame", "0"}));
+        QTest::qWait(500);
+        qputenv("LIBREDROP_SLOW_FRAMES", "150");
+        auto* plot = w.findChild<PlotWidget*>("timePlot");
+        auto* label = w.findChild<QLabel*>("frameTime");
+        QVERIFY(plot && label && good({"play"}));
+        QSet<double> shown;
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 3000) {
+            QTest::qWait(40);
+            QVERIFY2(label->text().startsWith(QString::number(plot->cursorTime(), 'f', 2) + " s"), qPrintable(label->text()));
+            shown << plot->cursorTime();
+        }
+        good({"stop"});
+        QVERIFY2(shown.size() >= 6, qPrintable(QString::number(shown.size())));
+    }
+    // driven from outside: every control has a command; every command answers, wrong arguments are refused
+    void driven() {
+        qputenv("LIBREDROP_REMOTE", "libredrop-test-" + QByteArray::number(QCoreApplication::applicationPid()));
+        MainWindow w;
+        w.show();
+        Remote& r = *w.remote();
+        const auto run = [&](const QString& line) {
+            QStringList a = line.split(' ', Qt::SkipEmptyParts);
+            const QString c = a.isEmpty() ? QString() : a.takeFirst();
+            return r.handle({{"cmd", c}, {"args", QJsonArray::fromStringList(a)}, {"cwd", dir_.path()}});
+        };
+        const auto good = [&](const QString& line) {
+            const QJsonObject o = run(line);
+            if (!o["ok"].toBool()) qWarning().noquote() << line << QJsonDocument(o).toJson(QJsonDocument::Compact);
+            return o["ok"].toBool();
+        };
+        for (const char* c : {"", "nonsense", "help nonsense", "open", "open none.mkv", "analyse", "results", "frame 1", "play", "baseline auto", "scale -1", "scale needle 9", "liquid tension x", "settings every 0", "settings angles x",
+                              "export a.csv", "plot a.png", "save a.mkv", "picture a.txt", "project", "project open none", "compare analyse", "record", "camera", "theme pink", "wait 999", "stop", "conditions", "instrument none"}) {
+            const QJsonObject o = run(c);
+            QVERIFY2(!o["ok"].toBool() && !o["error"].toString().isEmpty(), c);
+        }
+        for (const char* c : {"help", "help page manual", "help about", "state", "scale 90", "liquid water", "settings every 4", "settings angles 0.1,1", "open example", "wait 120", "results", "frame 3", "frame at 0.1", "play 0.5", "stop", "tab soaking",
+                              "export t.csv", "plot p.png", "picture w.png", "save c.mkv every=20", "wait 120", "project new study", "project add c.mkv", "compare c.mkv", "compare close", "instrument Simulator", "measure"}) QVERIFY2(good(c), c);
+        QVERIFY(run("results")["shape"].toObject()["rows"].toArray().size() > 0);
+        QVERIFY(!good("export t.csv") && good("export t.csv --replace"));
+        QTRY_VERIFY2_WITH_TIMEOUT(run("record r1")["ok"].toBool() || run("state")["running"] == "recording", QJsonDocument(QJsonObject{{"r", run("record r1")}, {"s", run("state")}}).toJson().constData(), 10000);
+        QVERIFY(!good("quit") && !good("measure close") && good("stop") && good("wait 60") && good("measure close"));
+        const QStringList missing = r.uncovered();
+        QVERIFY2(missing.isEmpty(), qPrintable(missing.join('\n')));
+        QString why;
+        QVERIFY2(r.listen(&why), qPrintable(why));
+        MainWindow second;
+        QVERIFY(!second.remote()->listen(&why) && !why.isEmpty());
+        QLocalSocket s;
+        s.connectToServer(dropSocketName());
+        s.write(QByteArray((1 << 20) + 10, 'x'));
+        QTRY_VERIFY(s.canReadLine());
+        QVERIFY(s.readLine().contains("too long"));
+        QLocalSocket t;   // broken JSON is answered, and the next command is carried out
+        t.connectToServer(dropSocketName());
+        for (const char* c : {"{\"cmd\":\n", "[1,2]\n", "\n", "{}\n", "{\"cmd\":7,\"args\":\"x\"}\n"}) {
+            t.write(c);
+            QTRY_VERIFY(t.canReadLine());
+            const QJsonObject o = QJsonDocument::fromJson(t.readLine()).object();
+            QVERIFY2(!o["ok"].toBool() && !o["error"].toString().isEmpty(), c);
+        }
+        t.write("{\"cmd\":\"state\"}\n");
+        QTRY_VERIFY(t.canReadLine());
+        QVERIFY(QJsonDocument::fromJson(t.readLine()).object()["ok"].toBool());
+    }
+    // the project's tables, samples and recordings; nothing under an open dialog
+    void drivenProject() {
+        QSettings().remove("project");   // the last one is opened again otherwise
+        MainWindow w;
+        w.show();
+        const auto run = [&](const QStringList& a) { return w.remote()->handle({{"cmd", a[0]}, {"args", QJsonArray::fromStringList(a.mid(1))}, {"cwd", dir_.path()}}); };
+        const auto good = [&](const QStringList& a) {
+            const QJsonObject o = run(a);
+            if (!o["ok"].toBool()) qWarning().noquote() << a << QJsonDocument(o).toJson(QJsonDocument::Compact);
+            return o["ok"].toBool();
+        };
+        for (const char* c : {"liquids", "calibration", "sample", "recording"}) QVERIFY(!run({c})["ok"].toBool());   // no project
+        QVERIFY(good({"open", "example"}) && good({"wait", "120"}) && good({"save", "d.mkv", "every=20", "--replace"}) && good({"wait", "120"}));
+        QVERIFY(good({"project", "new", "tables"}) && good({"project", "add", "d.mkv"}));
+        for (const QStringList& a : {QStringList{"liquids", "set"}, {"liquids", "set", "x"}, {"liquids", "set", "x", "density=-1"}, {"liquids", "set", "x", "colour=red"}, {"liquids", "remove", "none"}, {"liquids", "what"},
+                                     {"calibration", "add"}, {"calibration", "add", "width=1280"}, {"calibration", "add", "needle", "9"}, {"calibration", "add", "width=2.5", "scale=9"}, {"calibration", "set", "9", "scale=1"}, {"calibration", "remove", "0"},
+                                     {"sample", "none"}, {"recording"}, {"recording", "none.mkv"}, {"recording", "d.mkv", "volume=101"}, {"recording", "d.mkv", "date=soon"}}) {
+            const QJsonObject o = run(a);
+            QVERIFY2(!o["ok"].toBool() && !o["error"].toString().isEmpty(), qPrintable(a.join(' ')));
+        }
+        const auto project = [&] { ld::Project p; QString e; ld::Project::load(dir_.filePath("tables"), &p, &e); return p; };   // from the file: it was saved
+        QVERIFY(good({"liquids", "set", "salt water", "density=1020,5", "tension=73", "source=a table"}));
+        QVERIFY(good({"liquids", "set", "salt water", "tension=74", "density="}));
+        const ld::Project p1 = project();
+        const auto l = std::find_if(p1.liquids.begin(), p1.liquids.end(), [](const ld::LiquidData& x) { return x.name == "salt water"; });
+        QVERIFY(l != p1.liquids.end() && l->tension == 74 && !std::isfinite(l->density) && l->source == "a table" && l->temperature == 25);
+        QVERIFY(good({"liquids", "remove", "salt water"}) && project().liquids.size() + 1 == p1.liquids.size());
+        const std::size_t n = project().calibrations.size();
+        QVERIFY(good({"scale", "90"}) && good({"calibration", "add", "scale"}) && good({"calibration", "add", "width=1280", "scale=94.2", "method=sphere"}));
+        QVERIFY(project().calibrations.size() == n + 2 && project().calibrations[n].pxPerMm == 90 && project().calibrations[n + 1].method == "sphere");
+        QVERIFY(good({"calibration", "set", QString::number(n + 2), "scale=95"}) && project().calibrations[n + 1].pxPerMm == 95);
+        QVERIFY(good({"calibration", "remove", QString::number(n + 2)}) && project().calibrations.size() == n + 1);
+        QVERIFY(good({"recording", "d.mkv", "sample=Glass A", "liquid=water", "volume=5", "notes=two words", "date=2026-01-31"}));
+        QVERIFY(!run({"sample", "Glass A", "name="})["ok"].toBool() && !run({"sample", "Glass A", "control=yes"})["ok"].toBool());
+        QVERIFY(good({"sample", "Glass A", "name=Glass B", "treatment=washed", "control=on"}));
+        const ld::Project p2 = project();
+        QVERIFY(p2.recordings[0].sample == "Glass B" && p2.recordings[0].volumeUl == 5 && p2.recordings[0].notes == "two words");
+        QVERIFY(p2.samples.back().name == "Glass B" && p2.samples.back().control && p2.samples.back().treatment == "washed");
+        // Compare: a name, a drop left out, one removed
+        QVERIFY(good({"compare", "d.mkv"}) && good({"compare", "sample", "1", "Glass", "C"}) && good({"compare", "analyse"}) && good({"wait", "120"}));
+        QCOMPARE(run({"compare"})["samples"].toObject()["rows"].toArray()[0].toArray()[0].toString(), QString("Glass C"));
+        QVERIFY(!run({"compare", "drop", "1", "99", "off"})["ok"].toBool() && !run({"compare", "remove", "5"})["ok"].toBool());
+        QVERIFY(good({"compare", "remove", "1"}) && run({"compare"})["recordings"].toObject()["rows"].toArray().isEmpty() && good({"compare", "close"}));
+        {
+            QDialog d(&w);
+            d.setWindowTitle("Open dialog");
+            d.setModal(true);
+            d.show();
+            QVERIFY(QApplication::activeModalWidget() == &d && run({"state"})["dialog"] == "Open dialog");
+            for (const auto& c : w.remote()->commands())
+                if (!QStringList{"state", "help", "picture", "stop"}.contains(c.name)) QVERIFY2(run({c.name})["error"].toString().contains("dialog is open"), qPrintable(c.name));
+            QVERIFY(!run({"scale", "50"})["ok"].toBool() && !run({"liquids", "remove", "water"})["ok"].toBool() && !run({"open", "d.mkv"})["ok"].toBool());
+        }
+        QCOMPARE(run({"scale"})["scale_px_per_mm"].toDouble(), 90.0);
+        QCOMPARE(project().liquids.size() + 1, p1.liquids.size());
+    }
+    void drivenUsers() {
+        QTemporaryDir data;
+        const QByteArray before = qgetenv("LIBREDROP_DATA_ROOT");
+        qputenv("LIBREDROP_DATA_ROOT", data.path().toUtf8());
+        const auto tidy = qScopeGuard([&] { qputenv("LIBREDROP_DATA_ROOT", before); QSettings().setValue("users/sign_in", false); QSettings().remove("users/auto_signout_min"); });
+        MainWindow w;
+        w.show();
+        const auto run = [&](const QString& line) {
+            QStringList a = line.split(' ', Qt::SkipEmptyParts);
+            const QString c = a.takeFirst();
+            return w.remote()->handle({{"cmd", c}, {"args", QJsonArray::fromStringList(a)}, {"cwd", data.path()}});
+        };
+        const auto ok = [&](const QString& line) { return run(line)["ok"].toBool(); };
+        QVERIFY(!ok("user") && !ok("usage") && !ok("idle") && !ok("ask maybe") && !run("ask")["ask"].toBool());
+        QVERIFY(ok("ask on") && run("state")["sign_in_page"].toBool());
+        for (const char* c : {"open example", "scale 50", "usage", "idle never", "ask off", "user out", "user folder", "user problem x", "user Nobody Here", "user new"}) QVERIFY2(!ok(c), c);
+        QVERIFY(ok("user new Test Person group=Test") && run("state")["user"] == "Test Person" && !run("state")["sign_in_page"].toBool());
+        QVERIFY(ok("user problem no picture") && ok("user here") && QDir(run("user folder")["folder"].toString()).exists());
+        QVERIFY(ok("user out") && run("state")["sign_in_page"].toBool() && run("user")["page"].toString().contains("no picture"));
+        QVERIFY(!ok("user new test person") && !run("user new Test Persom")["choices"].toArray().isEmpty() && !ok("user Test") && ok("user new Test Persom --different"));
+        QVERIFY(ok("user test person") && run("user")["signed_in"] == "Test Person");   // straight from one to the other
+        const QJsonArray s = run("usage Test")["sessions"].toArray();
+        QVERIFY(s.size() == 3 && s[0].toObject()["ended"] == "signed in" && run("usage none")["sessions"].toArray().isEmpty());
+        QVERIFY(!run("usage session " + s[2].toObject()["log"].toString())["entries"].toArray().isEmpty() && !ok("usage session none"));
+        QVERIFY(ok("usage export u.csv") && !ok("usage export u.csv") && ok("usage export u.csv --replace"));
+        QVERIFY(!ok("idle 7") && ok("idle 30") && run("idle")["sign_out_after_min"].toInt() == 30 && run("idle never")["sign_out_after_min"] == "never");
+        QVERIFY(ok("ask off") && run("state")["user"].toString().isEmpty() && !run("state")["sign_in_page"].toBool());
+    }
     void aCameraIsSelectedNotStarted() {
         QSettings().remove("measure/camera");
         MainWindow w;
         w.show();
-        QCOMPARE(menu(w)->itemText(0), QString("Files only"));
+        QCOMPARE(menu(w)->itemText(0), QString("No camera"));
         QVERIFY(menu(w)->filesOnly());
         QVERIFY(!w.findChild<QPushButton*>("measure")->isEnabled());
-        QTRY_VERIFY_WITH_TIMEOUT(menu(w)->findData("ffmpeg:lavfi:testsrc2") > 0, 10000);   // listed: not used before, not selected
-        QVERIFY(menu(w)->filesOnly());
+        QTRY_VERIFY_WITH_TIMEOUT(menu(w)->findData("ffmpeg:lavfi:testsrc2") > 0, 10000);
+        QTRY_COMPARE(menu(w)->key(), QString("ffmpeg:lavfi:testsrc2"));   // found by itself
         menu(w)->choose("ffmpeg:lavfi:testsrc2");
         QVERIFY(!menu(w)->simulator());
         QCOMPARE(menu(w)->itemText(menu(w)->count() - 1), QString("Simulator"));

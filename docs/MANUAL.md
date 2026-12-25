@@ -47,7 +47,7 @@ later, while the base grows from 2.5 to 3.7 mm. This surface is found from the d
 
 | Part | What it is |
 |---|---|
-| **Instrument menu** (top left) | *Files only*, the camera, or the **Simulator**. The camera used last is selected again when it is plugged in. |
+| **Instrument menu** (top left) | The camera (found by itself), or the **Simulator**; *No camera* while none is there. Files open always. The camera used last is selected again when it is plugged in. |
 | **Image** (left) | The frame shown, with the surface (dashed line), each drop's outline, contact points, tangents and angle. Wheel: zoom; drag: move; click a drop: zoom to it; double-click: whole frame. |
 | **Play bar** (bottom left) | Play/pause (Space), speed, and the slider to step through the video. |
 | **Measurement** (top right) | Scale (px/mm), liquid, which frames to measure, soaking times and evaporation; below the buttons, in one sentence, when the drop landed and what became of it. **Measure…** opens the camera, **Analyse** measures the open recording again. |
@@ -61,8 +61,7 @@ The menus: **File** (measure, open, export, compare samples), **Project** (a fol
 
 ## 3. Measuring with the camera
 
-Choose the camera, or the **Simulator**, in the menu at the top left of the main window (*Files only*: opening and
-analysing recordings). Then open **File ▸ Measure with the camera…** (Ctrl+M), or press **Measure…**.
+Choose the camera, or the **Simulator**, in the menu at the top left of the main window. Then open **File ▸ Measure with the camera…** (Ctrl+M), or press **Measure…**.
 
 ![The settings in the Measure window (here with the simulator as camera)](manual-measure.png)
 
@@ -100,7 +99,7 @@ analysed straight away.
    work too. The analysis starts by itself; the status bar shows its progress. *Analyse* runs it again (for
    example after changing the scale or the liquid); while it runs, the button reads *Cancel*.
 2. **Check the scale and liquid** in *Measurement*. The liquid (water, DMC, DEC, PC or custom) sets density and
-   surface tension for the shape fit. *Frames measured*: "all", or 1 in n to make long videos faster.
+   surface tension for the shape fit. *Measure*: every frame, or 1 in n to make long videos faster.
 3. **Read the table** (*Shape* tab). One line per drop, with the time it touched the surface (*Contact*), then two
    rows:
    - **release**: just after the needle has left the drop (median of the first 5 frames after);
@@ -262,7 +261,30 @@ scale from the needle, fill in the sample, Record and Stop, then analyse.
 The simulator draws every frame, which is slow on a busy computer. Choose the **half size** in *Size and rate*
 (960 × 540) to keep up with 30 fps.
 
-## 10. Tips for good images
+## 10. From the command line
+
+While the window is open, everything it can do can also be done from a terminal, a script or an AI:
+
+    LibreDropCLI --remote help
+    LibreDropCLI --remote open drop.mkv
+    LibreDropCLI --remote wait 120
+    LibreDropCLI --remote results
+    LibreDropCLI --remote export drop.csv
+
+`help` lists all commands, each with an example. The answer is JSON: `ok`, or `error` with the `choices`. The exit code is
+0 (done), 1 (refused) or 2 (no window is open). Put an argument with a space in quotes:
+
+    LibreDropCLI --remote recording drop.mkv "sample=Glass A" liquid=water volume=5
+    LibreDropCLI --remote sample "Glass A" "treatment=washed twice" control=on
+
+- **Who is measuring**: `user` lists the names, `user NAME` signs in, `user out` signs out. Until somebody is signed in, no
+  other command changes anything.
+- Nothing is changed while a dialog is open in the window. A file that exists is replaced only with `--replace`.
+- A command counts as input for *Sign out when idle*.
+- The camera driver's own dialog (`camera driver`, Windows) can be opened, but only used by hand.
+- With two windows open, the commands go to the one opened first.
+
+## 11. Tips for good images
 
 - **Backlight on, lens cap off.** The drop must be a dark shape on a bright background.
 - **Focus on the drop.** A soft edge gives a warning ("Out of focus") and less accurate angles.
@@ -273,7 +295,7 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 - **Withdraw the needle** after the drop is placed: a needle in the drop pulls it out of shape. Let it hang straight.
 - Record the glass reference on the same day, for as long as the samples.
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Problem | What to do |
 |---|---|
@@ -291,6 +313,6 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 | Soaking tab: **no evaporation correction** | Record and analyse a drop on glass, then *Use as glass reference* (section 5). |
 | The table or plot is cut off | Drag the divider between the image and the right-hand panel (or between table and plot) to make it wider. |
 | A video does not open | Recordings from LibreDrop always open; other formats need ffmpeg installed. |
-| Analysis of a long video is slow | Set *Frames measured* to 1 in 2 or more, and press *Analyse*. |
+| Analysis of a long video is slow | Set *Measure* to 1 in 2 or more, and press *Analyse*. |
 
 LibreDrop is free and open source (MIT licence): <https://github.com/ohlincha/libredrop>. Report problems there.

@@ -35,9 +35,11 @@ class QCheckBox;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
+    friend class Remote;   // the same actions from outside (remote.h)
 public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
+    class Remote* remote() const { return remote_; }
     void openFile(const QString& path);
     void openExample();   // the built-in recording (water on glass)
     // a demonstration: Measure on the simulated camera (glass), a drop recorded live, then its analysis played back
@@ -58,9 +60,13 @@ private:
     void analysisDone();
     void exportTable();
     void exportPlot();
+    void exportTableTo(const QString& file);
+    void exportPlotTo(const QString& file);
     void saveCompact();
+    void saveCompactTo(const QString& file, ld::CompactOptions co);
     void showFrame(int index);
-    void frameReady(int generation, int index, const QImage& image, const std::optional<ld::Scene>& scene);
+    void frameReady(const QString& path, int generation, int index, const QImage& image, const std::optional<ld::Scene>& scene);
+    void displayFrame(int index, const QImage& image, const std::optional<ld::Scene>& scene);
     void updateTable();
     void updatePlot();
     QList<int> chosenIds() const;
@@ -72,6 +78,7 @@ private:
     int frameAt(double t) const;
     void setBusy(bool busy);
 
+    class Remote* remote_ = nullptr;
     FrameView* view_ = nullptr;
     PlotWidget* plot_ = nullptr;
     QSlider* slider_ = nullptr;
@@ -80,7 +87,7 @@ private:
     QTreeWidget* soakTable_ = nullptr;
     class CompareDialog* compare_ = nullptr;
     class MeasureWindow* measure_ = nullptr;
-    class InstrumentMenu* instrument_ = nullptr;   // top left: files only, the cameras found, or the simulator
+    class InstrumentMenu* instrument_ = nullptr;   // top left: the cameras found (No camera: none), or the simulator
     class QToolBar* instrumentBar_ = nullptr;
     QAction* measureAction_ = nullptr;
     class QPushButton* measureButton_ = nullptr;
@@ -98,6 +105,7 @@ private:
     void conditionsRead();
     class QDockWidget* libraryDock_ = nullptr;
     void newProject();
+    double shownNeedlePx() const;
     void applyProjectContext();          // a project recording was opened: its liquid, evaporation, scale
     ld::Recording* currentRecording();   // the open file's entry in the project, if it is one     // soaking: angle at fixed times, sorptivity, absorption
     class QTabWidget* tabs_ = nullptr;
@@ -116,7 +124,7 @@ private:
 public:
     void openCompare(const QStringList& files, const QStringList& samples = {});   // Compare samples (with these added)
     bool openProject(const QString& dir);
-    void openMeasure();   // the live camera and recording (nothing with Files only)
+    void openMeasure();   // the live camera and recording (nothing without a camera)
     void useSimulator();  // the instrument menu on Simulator (demonstrations, screenshots)
     void scaleFromNeedle();   // the open recording's needle (measured) / the needle diameter -> scale
     void openManual();        // Help ▸ Manual

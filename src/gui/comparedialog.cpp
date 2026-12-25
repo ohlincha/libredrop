@@ -1,3 +1,4 @@
+#include "gui/say.h"
 #include "comparedialog.h"
 
 #include <QDialogButtonBox>
@@ -97,8 +98,7 @@ CompareDialog::CompareDialog(CompareSettings settings, QWidget* parent) : QDialo
         QTreeWidgetItem* it = tree_->currentItem();
         if (!it) return;
         if (it->parent()) it = it->parent();
-        files_.erase(files_.begin() + it->data(0, Qt::UserRole).toInt());
-        rebuild();
+        removeFile(it->data(0, Qt::UserRole).toInt());
     });
     connect(analyseButton_, &QPushButton::clicked, this, &CompareDialog::analyseAll);
     connect(exp, &QPushButton::clicked, this, &CompareDialog::exportCsv);
@@ -195,6 +195,11 @@ void CompareDialog::analyseAll() {
     }));
 }
 
+void CompareDialog::removeFile(int index) {
+    files_.erase(files_.begin() + index);
+    rebuild();
+}
+
 void CompareDialog::rebuild() {
     info_->setText(settings_.describe() +
                    tr("<br>Add the recordings of all samples (same liquid), then Analyse. Recordings with the same sample "
@@ -205,7 +210,7 @@ void CompareDialog::rebuild() {
         if (!f.lenUnit.isEmpty()) L = f.lenUnit;
     QStringList head{tr("Sample"), tr("File"), tr("Drop")};
     for (double t : times_) head << tr("θ at %1 s (°)").arg(t);
-    head << tr("Sorptivity (%1/√s)").arg(L) << tr("R²") << tr("Soaked in after (s)") << tr("Contact (s)");
+    head << tr("Sorptivity (%1/√s)").arg(L) << tr("R² of the √t fit") << tr("Soaked in after (s)") << tr("Contact at (s)");
     QSignalBlocker block(tree_);
     // keep the ticks
     std::map<std::pair<QString, int>, bool> ticked;
@@ -302,10 +307,13 @@ void CompareDialog::updateSummary() {
 
 void CompareDialog::exportCsv() {
     const QString path = QFileDialog::getSaveFileName(this, tr("Export CSV"), QStringLiteral("comparison.csv"), tr("CSV (*.csv)"));
-    if (path.isEmpty()) return;
+    if (!path.isEmpty()) exportCsvTo(path);
+}
+
+void CompareDialog::exportCsvTo(const QString& path) {
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        QMessageBox::warning(this, tr("Export"), tr("Cannot write %1").arg(path));
+        ld::gui::sayWarning(this, tr("Export"), tr("Cannot write %1").arg(path));
         return;
     }
     QTextStream o(&file);

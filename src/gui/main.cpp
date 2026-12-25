@@ -13,6 +13,8 @@
 #include <QWheelEvent>
 #include <memory>
 
+#include "gui/remote.h"
+#include <QStatusBar>
 #include "comparedialog.h"
 #include "frameview.h"
 #include "mainwindow.h"
@@ -85,6 +87,7 @@ int main(int argc, char** argv) {
     splash.show();
     app.processEvents();
     MainWindow w;
+    if (QString why; qEnvironmentVariable("LIBREDROP_SHOT").isEmpty() && !w.remote()->listen(&why)) w.statusBar()->showMessage(why, 10000);
     const QStringList args = app.arguments();
     // the window (and the file given) after a short moment, so the splash can be seen
     QTimer::singleShot(1400, &w, [&] {

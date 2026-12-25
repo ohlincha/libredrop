@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(LibreDrop VERSION 0.3.1 LANGUAGES CXX)
+project(LibreDrop VERSION 0.3.2 LANGUAGES CXX)
 
 # LibreDrop: contact angle and drop shape analysis for the Ossila goniometer (and any backlit side view).
 # Layout:  src/core  analysis library (Qt Core + Gui for images, Eigen)
@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 6.2 REQUIRED COMPONENTS Core Gui)
+find_package(Qt6 6.2 REQUIRED COMPONENTS Core Gui Network)
 find_package(Eigen3 REQUIRED NO_MODULE)
 
 add_compile_definitions(LIBREDROP_VERSION="${PROJECT_VERSION}")
@@ -32,7 +32,7 @@ elseif(APPLE)
 endif()
 
 add_executable(libredrop-cli src/cli/main.cpp)
-target_link_libraries(libredrop-cli PRIVATE libredrop_core)
+target_link_libraries(libredrop-cli PRIVATE libredrop_core Qt6::Network)
 set_target_properties(libredrop-cli PROPERTIES OUTPUT_NAME LibreDropCLI)
 
 option(LIBREDROP_GUI "Build the graphical program" ON)
@@ -44,7 +44,7 @@ if(LIBREDROP_GUI)
   qt_add_resources(libredrop-gui example PREFIX "/" FILES examples/water_on_glass.mkv)
   file(GLOB MANUAL_IMAGES CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} docs/manual-*.png)
   qt_add_resources(libredrop-gui manual PREFIX "/" FILES docs/MANUAL.md docs/METHODS.md ${MANUAL_IMAGES})
-  target_link_libraries(libredrop-gui PRIVATE libredrop_core Qt6::Widgets Qt6::Concurrent)
+  target_link_libraries(libredrop-gui PRIVATE libredrop_core Qt6::Widgets Qt6::Concurrent Qt6::Network)
   set_target_properties(libredrop-gui PROPERTIES OUTPUT_NAME LibreDrop)
 endif()
 
@@ -64,7 +64,8 @@ foreach(src ${TEST_SOURCES})
     set(WINDOW_SOURCES ${GUI_SOURCES})
     list(FILTER WINDOW_SOURCES EXCLUDE REGEX "/main\\.cpp$")
     target_sources(${name} PRIVATE ${WINDOW_SOURCES})
-    target_link_libraries(${name} PRIVATE Qt6::Widgets Qt6::Concurrent)
+    qt_add_resources(${name} test_files PREFIX "/" FILES docs/MANUAL.md docs/METHODS.md examples/water_on_glass.mkv)
+    target_link_libraries(${name} PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network)
   endif()
   target_compile_definitions(${name} PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   add_test(NAME ${name} COMMAND ${name})
