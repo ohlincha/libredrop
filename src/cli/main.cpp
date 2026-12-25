@@ -4,7 +4,7 @@
 //   LibreDropCLI video FILE|IMAGES... [same options] [--step N] [--start S] [--end S] [--fps F] [-o CSV] [--plot PNG]
 //     --drops 2,3: only these drops in the summary, table and plot (ids from a first run)
 //   LibreDropCLI report TABLE.csv [--drops 2,3] [--plot PNG]: summary and plot again from a saved table
-//   LibreDropCLI synth --theta DEG [--bond B] [--radius PX] [--tilt DEG] [--needle GAP_PX] -o FILE.png
+//   LibreDropCLI synth --theta DEG [--bond B] [--radius PX] [--tilt DEG] [--needle GAP_PX] [--needle-tilt DEG] [--needle-aside PX] [--needle-bend PX] [--needle-droplet PX] -o FILE.png
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QImage>
@@ -42,7 +42,7 @@ QList<int> dropIds(const QStringList& a) {
     return ids;
 }
 
-void printSummaries(const ld::SeriesSet& set, const ld::SoakOptions& so = {}) {
+void printSummaries(const ld::SeriesSet& set, const ld::SoakOptions& so = {}, const ld::VideoResult* r = nullptr) {
     const QString L = set.lenUnit, V = set.volUnit;
     for (const ld::DropSeries& d : set.drops) {
         const ld::TrackSummary s = ld::summarize(d);
@@ -58,7 +58,7 @@ void printSummaries(const ld::SeriesSet& set, const ld::SoakOptions& so = {}) {
                 .arg(s.angleRelease, 0, 'f', 1).arg(s.angleEnd, 0, 'f', 1).arg(s.angleRate, 0, 'f', 3)
                 .arg(s.baseRelease, 0, 'f', 3).arg(s.baseEnd, 0, 'f', 3).arg(L)
                 .arg(s.volumeRelease, 0, 'f', 3).arg(s.volumeEnd, 0, 'f', 3).arg(V).arg(s.volumeRate, 0, 'g', 3));
-        const ld::Soaking k = ld::soak(d, so);
+        const ld::Soaking k = ld::soak(d, r ? ld::soakOptionsOf(so, *r, d.id) : so);
         QStringList at;
         for (std::size_t i = 0; i < so.times.size(); ++i)
             at << QStringLiteral("%1 s: %2°").arg(so.times[i]).arg(k.angleAt[i], 0, 'f', 1);
@@ -103,7 +103,7 @@ int main(int argc, char** argv) {
                            "LibreDropCLI video FILE|IMAGES... [same options] [--step N] [--start S] [--end S] [--fps F] "
                            "[-o CSV] [--plot PNG] [--drops 2,3]\n"
                            "LibreDropCLI report TABLE.csv [--drops 2,3] [--plot PNG]\n"
-                           "LibreDropCLI synth --theta DEG [--bond B] [--radius PX] [--tilt DEG] [--needle GAP_PX] -o FILE\n"
+                           "LibreDropCLI synth --theta DEG [--bond B] [--radius PX] [--tilt DEG] [--needle GAP_PX] [--needle-tilt DEG] [--needle-aside PX] [--needle-bend PX] [--needle-droplet PX] -o FILE\n"
                            "LibreDropCLI cameras | record OUT.mkv [--camera DEV] [--size WxH] [--seconds S] ...\n"
                            "LibreDropCLI simulate PRESET -o OUT.mkv (simulated drops with the true values; no PRESET: list)"));
         return a.isEmpty() ? 1 : 0;
@@ -250,6 +250,8 @@ int main(int argc, char** argv) {
         if (a.contains("--needle")) {
             d.needle = true;
             d.needleGapPx = arg(a, "--needle").toDouble();
+            d.needleTiltDeg = arg(a, "--needle-tilt", "0").toDouble(), d.needleOffsetPx = arg(a, "--needle-aside", "0").toDouble();
+            d.needleBendPx = arg(a, "--needle-bend", "0").toDouble(), d.needleDropletPx = arg(a, "--needle-droplet", "0").toDouble();
         }
         const QString file = arg(a, "-o", "drop.png");
         if (!ld::toQImage(ld::renderDrop(d)).save(file)) {
@@ -339,15 +341,18 @@ int main(int argc, char** argv) {
             return 1;
         }
         const ld::Units u{vo.scene.drop.pxPerMm};
-        out(QStringLiteral("%1 frames measured; surface y %2 px (tilt %3°, from %4 frames); %5 drops")
+        if (!r.landing.text().isEmpty()) out(r.landing.text());
+        if (r.tracks.empty() && !r.landing.text().isEmpty()) out(QStringLiteral("%1 frames; no angle").arg(r.frames));
+        else out(QStringLiteral("%1 frames measured; surface y %2 px (tilt %3°, from %4 frames); %5 drops")
                 .arg(r.frames).arg(r.surface.p0.y, 0, 'f', 1).arg(r.surface.angle * 180 / M_PI, 0, 'f', 2)
                 .arg(r.surfaceFrames).arg(r.tracks.size()));
         ld::SeriesSet set = ld::seriesOf(r, u);
         double tEnd = r.info.times.empty() ? 0 : r.info.times.back();
         for (const ld::DropSeries& d : set.drops)
             if (!d.t.empty()) tEnd = std::max(tEnd, d.t.back());
+        if (const ld::Landing& l = *r.landing.all().back(); l.landed() && l.kind != ld::Landing::SoakedIn) tEnd = l.tEnd;   // moved: not absorbed
         ld::selectDrops(&set, dropIds(a));
-        printSummaries(set, soakOptions(a, tEnd));
+        printSummaries(set, soakOptions(a, tEnd), &r);
         const QString csv = arg(a, "-o");
         if (!csv.isEmpty()) {
             QFile f(csv);
@@ -420,6 +425,12 @@ int main(int argc, char** argv) {
             }
             const QImage img(a[i]);
             const ld::Scene sc = ld::analyzeScene(ld::fromQImage(img), so);
+            if (sc.noDrop || !sc.doubt.isEmpty()) {
+                ld::Landing none;
+                none.kind = ld::Landing::NoneLeft;
+                out(a[i] + QStringLiteral(": ") + (sc.noDrop ? none.text() : sc.doubt));
+                continue;
+            }
             if (!sc.ok) {
                 out(a[i] + QStringLiteral(": ") + sc.error);
                 rc = 1;
@@ -431,8 +442,14 @@ int main(int argc, char** argv) {
             for (const ld::SceneDrop& d : sc.drops) {
                 const ld::AngleResult* yl = d.a.method(QStringLiteral("young-laplace"));
                 const ld::AngleResult* hw = d.a.method(QStringLiteral("height-width"));
+                if (d.a.ok && !ld::usable(d.a)) {
+                    out(QStringLiteral("  drop x %1..%2%3: no reportable angle").arg(d.x0).arg(d.x1).arg(d.onNeedle ? " (needle)" : d.belowNeedle ? " (below the needle)" : ""));
+                    for (const ld::Check& c : d.a.checks)
+                        if (c.level != ld::Check::Info) out(QStringLiteral("    [%1] %2").arg(c.id, c.message));
+                    continue;
+                }
                 out(QStringLiteral("  drop x %1..%2%3: %4 YL %5/%6° hw %7° base %8 px height %9 px")
-                        .arg(d.x0).arg(d.x1).arg(d.onNeedle ? " (needle)" : "")
+                        .arg(d.x0).arg(d.x1).arg(d.onNeedle ? " (needle)" : d.belowNeedle ? " (below the needle)" : "")
                         .arg(d.a.ok ? QStringLiteral("ok") : d.a.error)
                         .arg(yl && yl->ok ? yl->left : ld::kNaN, 0, 'f', 1).arg(yl && yl->ok ? yl->right : ld::kNaN, 0, 'f', 1)
                         .arg(hw && hw->ok ? hw->left : ld::kNaN, 0, 'f', 1).arg(d.a.baseWidthPx, 0, 'f', 0).arg(d.a.heightPx, 0, 'f', 0));
@@ -440,7 +457,8 @@ int main(int argc, char** argv) {
                 for (const ld::AngleResult& m : d.a.methods)
                     ms << QStringLiteral("%1 %2/%3%4").arg(m.method).arg(m.left, 0, 'f', 1).arg(m.right, 0, 'f', 1).arg(m.ok ? "" : "(x)");
                 out(QStringLiteral("    methods: ") + ms.join(QStringLiteral(", ")) +
-                    QStringLiteral("; baseline y %1 tilt %2°").arg(d.a.baseline.p0.y, 0, 'f', 1).arg(d.a.baseline.angle * 180 / M_PI, 0, 'f', 2));
+                    QStringLiteral("; baseline y %1 tilt %2°, uncertainty from it %3°").arg(d.a.baseline.p0.y, 0, 'f', 1).arg(d.a.baseline.angle * 180 / M_PI, 0, 'f', 2)
+                        .arg(d.a.angleUncertainty, 0, 'f', 1));
                 for (const ld::Check& c : d.a.checks)
                     if (c.level != ld::Check::Info) out(QStringLiteral("    [%1] %2").arg(c.id, c.message));
             }
@@ -468,12 +486,21 @@ int main(int argc, char** argv) {
             continue;
         }
         const ld::DropAnalysis r = ld::analyzeDrop(ld::fromQImage(img), opt);
-        out(QStringLiteral("%1: %2").arg(a[i], r.ok ? QStringLiteral("ok") : r.error));
+        if (!r.ok && r.methods.empty()) {   // nothing was measured
+            out(a[i] + QStringLiteral(": ") + r.error);
+            if (!r.noDrop) rc = 1;
+            continue;
+        }
+        const bool good = ld::usable(r);   // with an error the numbers are not reportable: in brackets
+        out(QStringLiteral("%1: %2").arg(a[i], good ? QStringLiteral("ok") : r.ok ? QStringLiteral("no reportable angle, see [error]") : r.error));
+        if (good)
+            out(QStringLiteral("  contact angle %1° ± %2°").arg(ld::angleOf(r), 0, 'f', 1).arg(r.angleUncertainty, 0, 'f', 1));
         out(QStringLiteral("  baseline tilt %1°, height %2 px, base %3 px, apex radius %4 px, Bond %5, edge %6 px")
                 .arg(r.baseline.angle * 180 / M_PI, 0, 'f', 2).arg(r.heightPx, 0, 'f', 1).arg(r.baseWidthPx, 0, 'f', 1)
                 .arg(r.apexRadiusPx, 0, 'f', 1).arg(r.bond, 0, 'f', 3).arg(r.edgeWidthPx, 0, 'f', 1));
         for (const ld::AngleResult& m : r.methods)
-            out(m.ok ? QStringLiteral("  %1 left %2° right %3° (rms %4 px)")
+            out(m.ok && !good ? QStringLiteral("  (%1: %2°, not reportable)").arg(m.method).arg(m.mean(), 0, 'f', 0)
+                : m.ok ? QStringLiteral("  %1 left %2° right %3° (rms %4 px)")
                            .arg(m.method, -14).arg(m.left, 6, 'f', 2).arg(m.right, 6, 'f', 2).arg(m.rmsPx, 0, 'f', 2)
                      : QStringLiteral("  %1 —  %2").arg(m.method, -14).arg(m.note));
         for (const ld::Check& c : r.checks)

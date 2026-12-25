@@ -339,17 +339,23 @@ void MainWindow::buildUi() {
     });
     connect(scale_, &QDoubleSpinBox::editingFinished, this, [this] { setScaleSource(tr("entered by hand")); });
     connect(scale_, &QDoubleSpinBox::valueChanged, this, [this](double v) { view_->setPxPerMm(v); });
-    form->addRow(tr("Liquid"), liquid_);
     auto* lt = new QHBoxLayout;
+    lt->addWidget(liquid_, 1);
+    lt->addWidget(new QLabel(tr("ρ")));
     lt->addWidget(density_);
+    lt->addWidget(new QLabel(tr("γ")));
     lt->addWidget(tension_);
-    form->addRow(tr("ρ, γ"), lt);
-    form->addRow(tr("Frames"), step_);
+    form->addRow(tr("Liquid"), lt);
     baseByHand_ = new QCheckBox(tr("set by hand"));
     baseByHand_->setObjectName(QStringLiteral("baseByHand"));
     baseByHand_->setToolTip(tr("Drag the blue line onto the surface; untick to find it automatically."));
     baseByHand_->setEnabled(false);   // until a recording is open
-    form->addRow(tr("Baseline"), baseByHand_);
+    auto* br = new QHBoxLayout;
+    auto* framesLabel = new QLabel(tr("Frames measured"));
+    br->addWidget(baseByHand_, 1);
+    br->addWidget(framesLabel);
+    br->addWidget(step_);
+    form->addRow(tr("Baseline"), br);
     connect(baseByHand_, &QCheckBox::toggled, this, &MainWindow::baselineByHandToggled);
     connect(view_, &FrameView::baselineEdited, this, &MainWindow::baselineEdited);
     auto* sr = new QHBoxLayout;
@@ -358,6 +364,7 @@ void MainWindow::buildUi() {
     sr->addWidget(new QLabel(tr("s; evaporation")));
     sr->addWidget(evaporation_);
     form->addRow(tr("Soaking"), sr);
+    showVideoRows_ = [this, form, sr, framesLabel](bool on) { form->setRowVisible(sr, on), framesLabel->setVisible(on), step_->setVisible(on); };
     auto* ar = new QHBoxLayout;
     auto* measure = new QPushButton(tr("Measure…"));
     measure->setObjectName(QStringLiteral("measure"));
@@ -369,17 +376,21 @@ void MainWindow::buildUi() {
     ar->addWidget(analyseButton_);
     ar->addWidget(progress_, 1);
     form->addRow(ar);
+    landing_ = new QLabel;   // the result of a recording as a sentence: landed when, gone after how long
+    landing_->setWordWrap(true);
+    landing_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    landing_->hide();
+    form->addRow(landing_);
 
     table_ = new QTreeWidget;
     table_->setRootIsDecorated(false);
     // all the columns from the start, so that the panel has its width from the start (it used to widen when the
     // first change rebuilt the table: changing the scale, clicking the header)
-    table_->setHeaderLabels({tr("Drop"), tr("Contact (s)"), QString(), tr("Angle (°)"), tr("Left (°)"), tr("Right (°)"),
+    table_->setHeaderLabels({tr("Drop"), tr("Contact (s)"), tr("At"), tr("Angle (°)"), tr("Left (°)"), tr("Right (°)"),
                              tr("Base (mm)"), tr("Height (mm)"), tr("Volume (µL)"), tr("Frames")});
     table_->setToolTip(tr("<p>Tick the drops that count: only those are plotted and exported.</p>"));
     table_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     table_->header()->setStretchLastSection(false);
-    table_->setMinimumHeight(110);
     checks_ = new QLabel;
     checks_->setWordWrap(true);
     checks_->setTextFormat(Qt::RichText);
@@ -412,21 +423,24 @@ void MainWindow::buildUi() {
     auto* soakPage = new QWidget;
     auto* sp = new QVBoxLayout(soakPage);
     sp->setContentsMargins(4, 4, 4, 0);
-    sp->addWidget(soakHint_);   // full width (wraps to fewer lines); its height follows the text (event filter)
+    auto* hintRow = new QHBoxLayout;
+    hintRow->addWidget(soakHint_, 1);   // its height follows the text (event filter)
     soakHint_->installEventFilter(this);
-    sp->addWidget(glassRef_, 0, Qt::AlignRight);
+    hintRow->addWidget(glassRef_, 0, Qt::AlignTop);
+    sp->addLayout(hintRow);
     soakTable_->setHeaderLabels({tr("Drop"), tr("θ at 0.1 s (°)"), tr("θ at 1 s (°)"), tr("θ at 10 s (°)"),
                                  tr("Sorptivity (mm/√s)"), tr("R²"), tr("Absorbed after (s)")});
     sp->addWidget(soakTable_, 1);
     tabs_->addTab(soakPage, tr("Soaking"));
-    soakTable_->setMinimumHeight(100);   // header and a few drops, also in a short window
-    table_->setMinimumHeight(100);
+    soakTable_->setMinimumHeight(76);   // header and two lines, also in a short window
+    table_->setMinimumHeight(76);
     tl->addWidget(tabs_, 1);
     auto* checksScroll = new QScrollArea;
     checksScroll->setWidget(checks_);
     checksScroll->setWidgetResizable(true);
     checksScroll->setFrameShape(QFrame::NoFrame);
     checksScroll->setMaximumHeight(90);
+    checksScroll->setMinimumHeight(38);
     tl->addWidget(checksScroll);
     auto* plotBox = new QWidget;
     plotBox_ = plotBox;
@@ -622,7 +636,10 @@ void MainWindow::scaleFromNeedle() {
     else px = needleWidthInVideo(path_, info_);
     QApplication::restoreOverrideCursor();
     if (!std::isfinite(px)) {
-        setScaleSource(tr("no needle found in this recording: %1").arg(scaleSource_->text()));
+        setScaleSource(scale_->value() > 0 && !scaleSource_->text().isEmpty()
+                           ? tr("needle width not measurable here: %1").arg(scaleSource_->text())
+                           : scale_->value() > 0 ? tr("needle width not measurable here: enter the scale if it is another")
+                                                 : tr("the needle's width could not be measured: enter the scale to get mm and µL"));
         return;
     }
     needlePx_ = px;
@@ -695,6 +712,19 @@ void MainWindow::openMeasure() {
         };
         for (int i = 0; i < liquid_->count(); ++i)
             if (liquid_->itemText(i) != tr("Custom")) c.liquids << liquid_->itemText(i);
+        c.liquidValues = [this](const QString& name, double* density, double* tension) {
+            if (library_->hasProject())
+                if (const ld::LiquidData* l = library_->project().liquid(name); l && l->density > 0 && l->tension > 0) {
+                    *density = l->density, *tension = l->tension;
+                    return true;
+                }
+            for (const Liquid& l : kLiquids)
+                if (name == QLatin1String(l.name)) {
+                    *density = l.density, *tension = l.tension;
+                    return true;
+                }
+            return false;
+        };
         c.recorded = [this](const QString& path, bool open) {
             if (closing_) open = false;                  // quitting: added to the project only
             handingOver_ = open;                         // no sign-out until its analysis has started
@@ -913,7 +943,7 @@ void MainWindow::useAsGlassReference() {
         if (!chosen.contains(d.id)) continue;
         const ld::TrackSummary s = ld::summarize(d);
         if (std::isfinite(s.volumeRate)) rates.push_back(-s.volumeRate);
-        absorbed |= std::isfinite(ld::soak(d, soakOptions()).absorbedAfter);
+        absorbed |= std::isfinite(ld::soak(d, ld::soakOptionsOf(soakOptions(), result_, d.id)).absorbedAfter);
     }
     if (rates.empty()) {
         QMessageBox::information(this, tr("Glass reference"), tr("No drop in this recording has a measured volume after release."));
@@ -1042,6 +1072,7 @@ void MainWindow::openFile(const QString& path) {
     }
     path_ = path;
     haveResult_ = false;
+    landing_->hide();
     result_ = {};
     table_->clear();
     plot_->setSeries({});
@@ -1089,6 +1120,7 @@ void MainWindow::openFile(const QString& path) {
     plotBox_->setVisible(!isImage_);
     timeLabel_->setVisible(!isImage_);
     timeLabel_->setText(tr("%1 s  (frame %2)").arg(0.0, 0, 'f', 2).arg(0));
+    showVideoRows_(!isImage_);
     analyseButton_->setEnabled(true);
     baseByHand_->setEnabled(true);
     view_->resetView();
@@ -1136,7 +1168,7 @@ void MainWindow::loadBaseline() {
 
 void MainWindow::baselineByHandToggled(bool on) {
     if (on) {   // the line starts on the surface found (adopted at once: what is ticked is what is used)
-        view_->editBaseline(haveResult_ ? std::optional<ld::Baseline>(result_.surface) : std::nullopt);
+        view_->editBaseline(haveResult_ && result_.surface.found ? std::optional<ld::Baseline>(result_.surface) : std::nullopt);
         return;
     }
     view_->stopBaselineEdit();
@@ -1236,7 +1268,12 @@ void MainWindow::analysisDone() {
     playWhenAnalysed_ = false;
     ld::VideoResult r = watcher_.result();
     if (!r.ok) {
-        statusBar()->showMessage(r.error == QLatin1String("cancelled") ? tr("Cancelled.") : tr("Not analysed: %1").arg(r.error));
+        statusBar()->showMessage(r.error == QLatin1String("cancelled") ? tr("Cancelled.") : tr("Not analysed."));
+        if (r.error != QLatin1String("cancelled")) {   // the reason stands where the result would
+            if (!haveResult_) resultUnits_ = units(), updateTable();
+            landing_->setText(tr("Not analysed: %1").arg(r.error));
+            landing_->show();
+        }
         return;
     }
     int playFrom = -1;   // played from this frame once the result is in place (below)
@@ -1254,12 +1291,19 @@ void MainWindow::analysisDone() {
     haveResult_ = true;
     resultByHand_ = analysisByHand_;
     {
+        if (result_.tracks.empty() && !result_.landing.text().isEmpty()) {
+            statusBar()->showMessage(isImage_ ? tr("Picture measured.") : result_.frames == 1 ? tr("1 frame measured.") : tr("%1 frames measured.").arg(result_.frames));
+        } else if (!surfaceIsLine(std::nullopt)) {
+            statusBar()->showMessage(tr("%1, %2.").arg(isImage_ ? tr("Picture measured") : tr("%1 frames measured").arg(result_.frames),
+                                                       result_.tracks.size() == 1 ? tr("1 drop") : tr("%1 drops").arg(result_.tracks.size())));
+        } else {
         const double yc = result_.surface.p0.y + std::tan(result_.surface.angle) * (0.5 * info_.w - result_.surface.p0.x);
-        statusBar()->showMessage((resultByHand_ ? tr("%n frame(s) measured, %1 drop(s); baseline set by hand at y = %2 px, tilt %3°.", "", result_.frames)
-                                                : tr("%n frame(s) measured, %1 drop(s); surface at y = %2 px, tilt %3°.", "", result_.frames))
-                                     .arg(result_.tracks.size())
+        statusBar()->showMessage((resultByHand_ ? tr("%1, %2; baseline set by hand at y = %3 px, tilt %4°.") : tr("%1, %2; surface at y = %3 px, tilt %4°."))
+                                     .arg(isImage_ ? tr("Picture measured") : result_.frames == 1 ? tr("1 frame measured") : tr("%1 frames measured").arg(result_.frames),
+                                          result_.tracks.size() == 1 ? tr("1 drop") : tr("%1 drops").arg(result_.tracks.size()))
                                      .arg(yc, 0, 'f', 1)
-                                     .arg(result_.surface.angle * 180 / M_PI, 0, 'f', 2));
+                                     .arg(std::round(result_.surface.angle * 18000 / M_PI) / 100 + 0.0, 0, 'f', 2));
+        }
     }
     if (ld::Recording* rec = currentRecording()) {   // the library's ticks and the cached results
         QSignalBlocker b(table_);
@@ -1293,27 +1337,33 @@ void MainWindow::analysisDone() {
         for (const ld::DropSeries& d : set.drops)
             if (d.id == longest->id && d.released() >= 0) t0 = d.t[std::size_t(d.released())];
         slider_->setValue(frameAt(std::min(t0 + 1.0, longest->points.back().t)));   // (shows the frame)
+    } else if (slider_->value() == 0 && result_.landing.landed() && !isImage_) {
+        slider_->setValue(frameAt(result_.landing.tLanded));   // no angle: the landing itself
     } else {
         showFrame(slider_->value());
     }
 }
 
 void MainWindow::updateTable() {
+    landing_->setText(result_.landing.text());
+    landing_->setVisible(!landing_->text().isEmpty());
     QSignalBlocker block(table_);
     table_->clear();
     const ld::SeriesSet set = ld::seriesOf(result_, resultUnits_);
-    const QString L = set.lenUnit, V = set.volUnit == QLatin1String("uL") ? QStringLiteral("µL") : set.volUnit;
+    const QString L = set.lenUnit, V = set.volUnit == QLatin1String("uL") ? QStringLiteral("µL") : QStringLiteral("px³");
+    const bool px = L == QLatin1String("px");
+    plotBox_->setVisible(!isImage_ && (!haveResult_ || !set.drops.empty()));   // (no empty axes)
     // Same columns for an image and a video. A video has two lines per drop (at release from the needle; at the end)
     // plus contact time and frame count; units in the header, numbers in the cells.
     QStringList head{tr("Drop")};
-    if (!isImage_) head << tr("Contact (s)") << QString();
+    if (!isImage_) head << tr("Contact (s)") << tr("At");
     head << tr("Angle (°)") << tr("Left (°)") << tr("Right (°)") << tr("Base (%1)").arg(L) << tr("Height (%1)").arg(L)
          << tr("Volume (%1)").arg(V);
     if (!isImage_) head << tr("Frames");
     table_->setColumnCount(int(head.size()));
     table_->setHeaderLabels(head);
     const int c0 = isImage_ ? 1 : 3;   // first value column
-    table_->headerItem()->setToolTip(c0, tr("Contact angle from the Young–Laplace fit of the whole outline"));
+    table_->headerItem()->setToolTip(c0, tr("Contact angle from the Young–Laplace fit of the whole outline; ±: if the baseline is a little off"));
     table_->headerItem()->setToolTip(c0 + 1, tr("Tangent at the left contact point"));
     table_->headerItem()->setToolTip(c0 + 2, tr("Tangent at the right contact point"));
     if (!isImage_) table_->headerItem()->setToolTip(1, tr("Time the drop touched the surface"));
@@ -1326,16 +1376,17 @@ void MainWindow::updateTable() {
         QPixmap swatch(12, 12);
         swatch.fill(ld::dropColor(d.id));
         it->setIcon(0, QIcon(swatch));
-        auto put = [&](QTreeWidgetItem* row, double ang, double l, double r, double b, double h, double v) {
-            row->setText(c0, fmt(ang, 1));
+        auto put = [&](QTreeWidgetItem* row, double at, double ang, double l, double r, double b, double h, double v) {
+            const double pm = plusMinus(d.id, at);
+            row->setText(c0, std::isfinite(ang) && std::isfinite(pm) ? tr("%1 ± %2").arg(ang, 0, 'f', 1).arg(pm, 0, 'f', 1) : fmt(ang, 1));
             row->setText(c0 + 1, fmt(l, 1));
             row->setText(c0 + 2, fmt(r, 1));
-            row->setText(c0 + 3, fmt(b, 3));
-            row->setText(c0 + 4, fmt(h, 3));
-            row->setText(c0 + 5, fmt(v, 3));
+            row->setText(c0 + 3, fmt(b, px ? 1 : 3));
+            row->setText(c0 + 4, fmt(h, px ? 1 : 3));
+            row->setText(c0 + 5, fmt(v, px ? 0 : 3));
         };
         if (isImage_) {
-            put(it, d.angle[0], d.left[0], d.right[0], d.base[0], d.height[0], d.volume[0]);
+            put(it, d.t[0], d.angle[0], d.left[0], d.right[0], d.base[0], d.height[0], d.volume[0]);
             continue;
         }
         it->setText(1, QString::number(s.tContact, 'f', 2));
@@ -1347,16 +1398,31 @@ void MainWindow::updateTable() {
         }
         it->setText(2, tr("release"));
         it->setToolTip(2, tr("Free of the needle from %1 s (median of the first 5 frames after)").arg(s.tRelease, 0, 'f', 2));
-        put(it, s.angleRelease, s.leftRelease, s.rightRelease, s.baseRelease, s.heightRelease, s.volumeRelease);
+        put(it, s.tRelease, s.angleRelease, s.leftRelease, s.rightRelease, s.baseRelease, s.heightRelease, s.volumeRelease);
         auto* end = new QTreeWidgetItem(table_);
         end->setData(0, Qt::UserRole, d.id);
         end->setData(0, Qt::UserRole + 1, true);   // second line: no tick of its own
         end->setText(2, tr("end"));
         end->setToolTip(2, tr("At %1 s (median of the last 5 frames)").arg(s.tEnd, 0, 'f', 2));
-        put(end, s.angleEnd, s.leftEnd, s.rightEnd, s.baseEnd, s.heightEnd, s.volumeEnd);
+        put(end, s.tEnd, s.angleEnd, s.leftEnd, s.rightEnd, s.baseEnd, s.heightEnd, s.volumeEnd);
         end->setToolTip(c0, tr("Angle change after release: %1°/s").arg(fmt(s.angleRate, 3)));
         end->setToolTip(c0 + 3, tr("Largest base after release: %1 %2; change: %3 %2/s").arg(fmt(s.baseMax, 3), L, fmt(s.baseRate, 4)));
         end->setToolTip(c0 + 5, tr("Volume change after release: %1 %2/s").arg(fmt(s.volumeRate, 4), V));
+    }
+    if (!isImage_ && result_.landing.landed()) {   // drops that were gone before an angle could be measured
+        const std::vector<const ld::Landing*> landed = result_.landing.all();
+        for (std::size_t i = 0; i < landed.size(); ++i) {
+            const int id = int(i) + 1;
+            if (std::any_of(set.drops.begin(), set.drops.end(), [&](const ld::DropSeries& d) { return d.id == id; })) continue;
+            auto* it = new QTreeWidgetItem(table_);
+            it->setData(0, Qt::UserRole, id);
+            it->setData(0, Qt::UserRole + 1, true);   // nothing to plot: no tick
+            it->setText(0, QString::number(id));
+            it->setText(1, QString::number(landed[i]->tLanded, 'f', 2));
+            it->setText(2, landed[i]->kind == ld::Landing::SoakedIn ? tr("soaked in") : tr("no angle"));
+            it->setToolTip(2, landed[i]->sentence(i > 0));
+            for (int c = c0; c < table_->columnCount(); ++c) it->setText(c, tr("—"));
+        }
     }
     // soaking tab (videos only)
     updateSoakHint();
@@ -1366,25 +1432,41 @@ void MainWindow::updateTable() {
         const ld::SoakOptions so = soakOptions();
         QStringList sh{tr("Drop")};
         for (double t : so.times) sh << tr("θ at %1 s (°)").arg(t);
-        sh << tr("Sorptivity (%1/√s)").arg(L) << tr("R²") << tr("Absorbed after (s)");
+        sh << tr("Sorptivity (%1/√s)").arg(L) << tr("R² of the √t fit") << tr("Soaked in after (s)");
         soakTable_->setColumnCount(int(sh.size()));
         soakTable_->setHeaderLabels(sh);
         const int cs = 1 + int(so.times.size());
         soakTable_->headerItem()->setToolTip(cs, tr("Uptake per contact area: absorbed volume = S · area · √t (evaporation added back)."));
         soakTable_->headerItem()->setToolTip(cs + 1, tr("How well volume follows S·∫A d√t (1 = exactly)"));
-        soakTable_->headerItem()->setToolTip(cs + 2, tr("Time from contact until the drop disappeared; empty: still there at the end"));
+        soakTable_->headerItem()->setToolTip(cs + 2, tr("From when the drop is free on the sample until it is gone"));
         for (const ld::DropSeries& d : set.drops) {
-            const ld::Soaking k = ld::soak(d, so);
+            const ld::Soaking k = ld::soak(d, ld::soakOptionsOf(so, result_, d.id));
             auto* it = new QTreeWidgetItem(soakTable_);
             it->setText(0, QString::number(d.id));
             QPixmap swatch(12, 12);
             swatch.fill(ld::dropColor(d.id));
             it->setIcon(0, QIcon(swatch));
-            for (std::size_t i = 0; i < so.times.size(); ++i) it->setText(1 + int(i), fmt(k.angleAt[i], 1));
+            for (std::size_t i = 0; i < so.times.size(); ++i) it->setText(1 + int(i), std::isfinite(k.angleAt[i]) ? fmt(k.angleAt[i], 1) : k.absorbedAfter < so.times[i] ? tr("gone") : tr("—"));
             it->setText(cs, std::isfinite(k.sorptivity) ? QString::number(k.sorptivity, 'g', 3) : tr("—"));
             it->setText(cs + 1, fmt(k.sorptivityR2, 3));
-            it->setText(cs + 2, std::isfinite(k.absorbedAfter) ? fmt(k.absorbedAfter, 2) : QString());
+            it->setText(cs + 2, std::isfinite(k.absorbedAfter) ? fmt(k.absorbedAfter, result_.landing.all()[std::min<std::size_t>(std::size_t(std::max(1, d.id)), result_.landing.all().size()) - 1]->sigma < 0.1 ? 2 : 1) : tr("not gone"));
         }
+        const std::vector<const ld::Landing*> landed = result_.landing.landed() ? result_.landing.all() : std::vector<const ld::Landing*>{};
+        for (std::size_t i = 0; i < landed.size(); ++i) {   // too short for angles
+            const int id = int(i) + 1;
+            if (std::any_of(set.drops.begin(), set.drops.end(), [&](const ld::DropSeries& d) { return d.id == id; })) continue;
+            const ld::Landing& l = *landed[i];
+            auto* it = new QTreeWidgetItem(soakTable_);
+            it->setText(0, QString::number(id));
+            for (std::size_t k = 0; k < so.times.size(); ++k)
+                it->setText(1 + int(k), l.kind == ld::Landing::SoakedIn && std::ceil((l.duration() + l.frame) * 100 - 0.3) / 100 <= so.times[k] ? tr("gone") : tr("—"));
+            it->setText(cs, tr("—"));
+            it->setText(cs + 1, tr("—"));
+            it->setText(cs + 2, l.kind != ld::Landing::SoakedIn ? tr("not gone")
+                                : l.fasterThanCamera() ? tr("< %1").arg(std::ceil((l.duration() + l.frame) * 100 - 0.3) / 100) : fmt(l.duration(), 2));
+        }
+        soakHint_->setVisible(!haveResult_ || !set.drops.empty());   // (evaporation matters only for a sorptivity)
+        glassRef_->setVisible(soakHint_->isVisibleTo(soakHint_->parentWidget()));
     }
     view_->setChosen(chosenIds());
     fitTableWidth();
@@ -1401,6 +1483,7 @@ ld::SoakOptions MainWindow::soakOptions() const {
     if (!times.empty()) so.times = times;
     so.evaporation = evaporation_->value();
     so.videoEnd = info_.times.empty() ? ld::kNaN : info_.times.back();
+    if (const ld::Landing& l = *result_.landing.all().back(); l.landed() && l.kind != ld::Landing::SoakedIn) so.videoEnd = l.tEnd;   // moved: not absorbed
     return so;
 }
 
@@ -1528,7 +1611,7 @@ void MainWindow::showFrame(int index) {
     const ld::VideoInfo info = info_;
     ld::SceneOptions so = options().scene;
     if (manualSurface_ && baseByHand_->isChecked()) so.surface = manualSurface_, so.surfaceByHand = true;   // as it will be
-    else if (haveResult_) so.surface = result_.surface, so.surfaceByHand = resultByHand_;
+    else if (haveResult_ && result_.surface.found) so.surface = result_.surface, so.surfaceByHand = resultByHand_;
     QPointer<MainWindow> self(this);
     (void)QtConcurrent::run([=] {
         ld::GrayImage g;
@@ -1574,6 +1657,7 @@ void MainWindow::frameReady(int generation, int index, const QImage& image, cons
             ids << id;
         }
     }
+    view_->showSurface(surfaceIsLine(scene));
     view_->setFrame(image, scene, ids);
     plot_->setCursor(frameTime(index));
     // checks of the chosen drops in this frame
@@ -1584,11 +1668,56 @@ void MainWindow::frameReady(int generation, int index, const QImage& image, cons
             if (!ids[i] || !chosen.contains(ids[i])) continue;
             for (const ld::Check& c : scene->drops[std::size_t(i)].a.checks)
                 if (c.level != ld::Check::Info)
-                    lines << QStringLiteral("<span style='color:%1'>●</span> %2: %3")
+                    lines << QStringLiteral("<span style='color:%1'>●</span> Drop %2: %3")
                                  .arg(ld::dropColor(ids[i]).name(), QString::number(ids[i]), c.message.toHtmlEscaped());
         }
+    for (const QString& n : landingNotes()) lines << n.toHtmlEscaped();
     checks_->setText(lines.join(QStringLiteral("<br>")));
     if (image.isNull()) view_->setMessage(tr("Cannot read this frame (is ffmpeg installed?)."));
+}
+
+bool MainWindow::surfaceIsLine(const std::optional<ld::Scene>& scene) const {
+    if (haveResult_ && (result_.landing.kind == ld::Landing::NoneLeft || (result_.landing.kind != ld::Landing::Unknown && !result_.landing.flat))) return false;
+    if (scene)
+        for (const ld::SceneDrop& d : scene->drops) {
+            const ld::Baseline &a = d.a.baseline, &b = scene->surface;
+            const double y = a.p0.y + std::tan(a.angle) * (d.xc - d.x0 - a.p0.x), at = b.p0.y + std::tan(b.angle) * (d.xc - b.p0.x);
+            if (std::abs(y - at) > 0.01 * info_.h) return false;
+        }
+    return true;
+}
+
+double MainWindow::plusMinus(int id, double t) const {
+    std::vector<std::pair<double, double>> near;   // the table's values are medians of five frames: so is this
+    for (const ld::DropTrack& k : result_.tracks)
+        if (k.id == id)
+            for (const ld::TrackPoint& p : k.points)
+                if (std::isfinite(p.drop.a.angleUncertainty)) near.push_back({std::abs(p.t - t), p.drop.a.angleUncertainty});
+    if (near.empty()) return std::nan("");
+    std::sort(near.begin(), near.end());
+    std::vector<double> u;
+    for (std::size_t i = 0; i < std::min<std::size_t>(5, near.size()); ++i) u.push_back(near[i].second);
+    std::sort(u.begin(), u.end());
+    return u[u.size() / 2];
+}
+
+QStringList MainWindow::landingNotes() const {
+    QStringList out;
+    if (!haveResult_) return out;
+    const ld::Landing& first = result_.landing;
+    if (first.kind == ld::Landing::NoneLeft) out << tr("A recording of the landing shows which of the two, and how fast.");
+    if (first.kind == ld::Landing::NoDrop) out << tr("Raise the sample until the hanging drop touches it, and record again.");
+    if (!first.landed() || isImage_) return out;
+    bool fast = false;
+    const std::vector<const ld::Landing*> all = first.all();
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (std::any_of(result_.tracks.begin(), result_.tracks.end(), [&](const ld::DropTrack& t) { return t.id == int(i) + 1; })) continue;
+        if (!all[i]->fasterThanCamera()) continue;
+        fast = true;
+        out << tr("Drop %1: on the sample in too few frames for a result; an angle in the picture is of that frame alone.").arg(i + 1);
+    }
+    if (fast) out << tr("Record with more frames per second, if the camera can, to see the soaking.");
+    return out;
 }
 
 void MainWindow::exportTable() {
@@ -1645,7 +1774,7 @@ void MainWindow::saveCompact() {
     y0->setRange(0, std::max(0, info_.h - 1));
     y1->setRange(0, std::max(0, info_.h - 1));
     int s0 = 0, s1 = info_.h - 1;
-    if (haveResult_) ld::suggestCrop(result_, &s0, &s1);
+    if (haveResult_ && result_.surface.found) ld::suggestCrop(result_, &s0, &s1);
     y0->setValue(s0);
     y1->setValue(s1);
     auto* rows = new QHBoxLayout;

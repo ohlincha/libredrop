@@ -181,7 +181,7 @@ void CompareDialog::analyseAll() {
                     f.lenUnit = set.lenUnit;
                     ld::SoakOptions so = job.soak;
                     so.videoEnd = r.info.times.empty() ? ld::kNaN : r.info.times.back();
-                    for (const ld::DropSeries& d : set.drops) f.drops.push_back({d.id, ld::soak(d, so), ld::summarize(d)});
+                    for (const ld::DropSeries& d : set.drops) f.drops.push_back({d.id, ld::soak(d, ld::soakOptionsOf(so, r, d.id)), ld::summarize(d)});
                 }
             }
             f.done = true;
@@ -205,7 +205,7 @@ void CompareDialog::rebuild() {
         if (!f.lenUnit.isEmpty()) L = f.lenUnit;
     QStringList head{tr("Sample"), tr("File"), tr("Drop")};
     for (double t : times_) head << tr("θ at %1 s (°)").arg(t);
-    head << tr("Sorptivity (%1/√s)").arg(L) << tr("R²") << tr("Absorbed after (s)") << tr("Contact (s)");
+    head << tr("Sorptivity (%1/√s)").arg(L) << tr("R²") << tr("Soaked in after (s)") << tr("Contact (s)");
     QSignalBlocker block(tree_);
     // keep the ticks
     std::map<std::pair<QString, int>, bool> ticked;
@@ -238,7 +238,7 @@ void CompareDialog::rebuild() {
             for (std::size_t t = 0; t < d.k.angleAt.size(); ++t) it->setText(c0 + int(t), num(d.k.angleAt[t], 1));
             it->setText(cs, sig(d.k.sorptivity));
             it->setText(cs + 1, num(d.k.sorptivityR2, 3));
-            it->setText(cs + 2, num(d.k.absorbedAfter, 2));
+            it->setText(cs + 2, std::isfinite(d.k.absorbedAfter) ? num(d.k.absorbedAfter, 2) : tr("not gone"));
             it->setText(cs + 3, num(d.s.tContact, 2));
         }
         top->setExpanded(true);
@@ -278,7 +278,7 @@ void CompareDialog::updateSummary() {
     QString L = QStringLiteral("mm");
     for (const File& f : files_)
         if (!f.lenUnit.isEmpty()) L = f.lenUnit;
-    head << tr("Sorptivity (%1/√s)").arg(L) << tr("Absorbed after (s)");
+    head << tr("Sorptivity (%1/√s)").arg(L) << tr("Soaked in after (s)");
     summary_->clear();
     summary_->setColumnCount(int(head.size()));
     summary_->setHeaderLabels(head);
@@ -296,7 +296,7 @@ void CompareDialog::updateSummary() {
         for (std::size_t t = 0; t < times_.size(); ++t) it->setText(3 + int(t), pm(stat(a.at[t]), 1));
         it->setText(3 + int(times_.size()), pm(stat(a.S), 0, true));
         const Stat ab = stat(a.abs);
-        it->setText(4 + int(times_.size()), ab.n ? tr("%1 (%2 of %3)").arg(pm(ab, 2)).arg(ab.n).arg(a.drops) : tr("—"));
+        it->setText(4 + int(times_.size()), ab.n ? tr("%1 (%2 of %3)").arg(pm(ab, 2)).arg(ab.n).arg(a.drops) : a.drops ? tr("not gone") : tr("—"));
     }
 }
 

@@ -4,7 +4,7 @@
 #include <QPainter>
 
 PlotWidget::PlotWidget(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(300, 300);
+    setMinimumSize(300, 230);
     style_.sinceContact = false;
     style_.fontPx = 12;
     style_.markerNote = false;

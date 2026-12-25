@@ -51,6 +51,14 @@ int main(int argc, char** argv) {
             "QLabel#soakHint[state=\"todo\"] { background: rgba(255,209,102,70); border-left: 3px solid #e0a800; }"
             "QLabel#soakHint[state=\"ok\"] { background: rgba(47,127,208,26); border-left: 3px solid #2f7fd0; }"));
     }
+    if (!qEnvironmentVariable("LIBREDROP_SHOT_DARK").isEmpty()) {   // screenshots: the dark theme, whatever the desktop has
+        QApplication::setStyle(QStringLiteral("Fusion"));
+        QPalette p(QColor(49, 54, 59), QColor(42, 46, 50));
+        p.setColor(QPalette::Base, QColor(27, 30, 32));
+        p.setColor(QPalette::AlternateBase, QColor(35, 38, 41));
+        p.setColor(QPalette::Highlight, QColor(61, 174, 233));
+        QApplication::setPalette(p);
+    }
     // testing: LIBREDROP_SPLASH_PNG=file.png saves the splash artwork and quits
     if (qEnvironmentVariableIsSet("LIBREDROP_SPLASH_PNG"))
         return drawSplash(2.0).save(qEnvironmentVariable("LIBREDROP_SPLASH_PNG")) ? 0 : 1;

@@ -78,6 +78,7 @@ struct SoakOptions {
     std::vector<double> times{0.1, 1.0, 10.0};   // s after contact
     double evaporation = 0;                      // volume unit per second (positive: loss)
     double videoEnd = kNaN;                      // s; needed to tell "absorbed" from "recording ended"
+    double soakedIn = kNaN;                      // s; known from the landing (landing.h): then this is absorbedAfter
 };
 struct Soaking {
     std::vector<double> angleAt;                 // per SoakOptions::times (NaN: not measured then)
@@ -85,6 +86,8 @@ struct Soaking {
     double absorbedAfter = kNaN;                 // s since contact
     int points = 0;                              // used in the fit
 };
+// These options for one drop: with its time from the search for the landing, so that every place shows the same.
+SoakOptions soakOptionsOf(SoakOptions o, const VideoResult& r, int id);
 Soaking soak(const DropSeries& d, const SoakOptions& o);
 
 // Angle, base width and volume against time, one colour per drop (the same colour for a drop id everywhere).

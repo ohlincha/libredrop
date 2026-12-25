@@ -5,12 +5,13 @@ goniometer). The main application is the wetting of battery separators by water,
 electrolytes: porous, absorbing samples where the drop spreads and soaks in, so dynamic analysis from video
 comes first.
 
-**Latest release: [0.2.26](https://github.com/ohlincha/libredrop/releases/latest)** (24 December 2026): Neutral example names; nothing else changed. 0.2.25: One instrument menu at the top left, the same in every program: Files only, the camera, or the Simulator; the camera starts with Measure…, not before. 0.2.24: LibreDrop --tour replays the drop coming down and touching the glass, slowed and in the whole frame, then zooms in on it. 0.2.23: LibreDrop --tour: the simulated camera, a drop recorded live on glass, then its analysis played back; --example plays from just before the drop touches the surface. 0.2.22: Start on the sign-in page takes the highlighted name however it was chosen (mouse, keyboard or assistive tools) and asks for one if none is chosen. 0.2.21: LibreDrop --example plays the example drop by itself once it is analysed. 0.2.20: set the baseline by hand (*Baseline: set by hand*, drag the line onto the surface); kept per recording. macOS and Linux installers are back (0.2.17–0.2.19 shipped Windows only). Installers for Windows, macOS and Linux.
+**Latest release: [0.3.0](https://github.com/ohlincha/libredrop/releases/latest)** (25 December 2026): a needle that leans is no longer taken for a part of the drop (angles measured with earlier versions could be wrong: see the release notes); films and curled samples; flat drops down to about 9°; the soaking time of each drop; hints before recording; a ± for every angle; a reason and what to do when there is no angle. Earlier (0.2.x): the instrument menu with the simulator, the baseline set by hand, `--example` and `--tour`. Installers for Windows, macOS and Linux.
 
-**Status: early development.** The analysis works on synthetic drops of known angle and on the first real
-recordings from an Ossila goniometer (water on glass and tape, 17–90°), whole frames and whole videos, from the
-command line and in the graphical program, which also records from the camera (Linux, Windows, macOS). Not yet tried on
-absorbing samples (separators).
+![The main window with the example recording: a drop of water spreading on glass](docs/manual-main.png)
+
+**Status: early development.** The analysis is tested on drawn drops of known angle (9 to 180°) and on pictures of water
+on glass, tape and paper, in single pictures and whole videos, from the command line and in the graphical program,
+which also records from the camera (Linux, Windows, macOS).
 
 **User manual**: [docs/MANUAL.md](docs/MANUAL.md), printable as [docs/LibreDrop-Manual.pdf](docs/LibreDrop-Manual.pdf)
 (made by `tools/manual_pdf.sh`), and in the program under *Help ▸ Manual* (F1).
@@ -21,12 +22,15 @@ absorbing samples (separators).
   the drop meets its reflection.
 - Checks on every image: backlight, focus, stage tilt, flat sample, needle in the drop, drop at the image edge,
   resolution, gravity flattening, low angles.
+- On a film that is curled, tilted or shorter than the picture, the baseline goes through the drop's own two contact points; the angle's ± is larger the worse these are seen, and if the film's edge hides them no angle is given.
+- Every angle has a ±: the baseline, the differences between the methods and between the sides, and the blur. In drawn
+  pictures the true angle lies within it in about 3 of 4 and within twice ± in 19 of 20.
 - Whole frames, no hand-set baseline: the surface is found from the drops' reflections, every drop on it is
   measured, and the needle, hanging drops, specks and lines on the sample are left out.
 - Video: every frame (with the file's own timestamps), each drop followed from the moment it touches the surface,
   also when the slide is pushed sideways. Per drop: angle (left/right, all methods), base width, height, volume,
   whether the needle is still in it, and the checks; a summary (angle, base and volume at release and at the end,
-  rates of change) and a plot.
+  rates of change) and a plot; for each drop on an absorbing sample, how long it took to soak in.
 - `LibreDropCLI analyze IMAGE` (one drop), `scene IMAGE` (whole frame), `video FILE -o table.csv --plot plot.png`
   (needs ffmpeg; `--drops 2,3` keeps only those drops), `report table.csv --drops 2,3 --plot plot.png` (summary and
   plot again from a saved table, e.g. to leave out a stain), `synth` (test drops).
@@ -69,7 +73,7 @@ it touches, spreads, soaks in (volume falling as √t with the contact line pinn
 | `glass` | reflecting slide: the drop's mirror image below the surface |
 | `separator` | flat opaque sheet; the drop soaks in |
 | `wavy-paper` | tilted, wavy sheet with fibres along its edge |
-| `curled-postit` | curled sheet with a raised ridge, a step, a lifted edge, fibres, swelling under the wet drop (like the post-it of 2026-11-25) |
+| `curled-postit` | curled sheet with a raised ridge, a step, a lifted edge, fibres, swelling under the wet drop |
 | `hydrophobic` | flat film, water beads up (~135°) |
 
 `LibreDropCLI simulate SCENARIO -o out.mkv [--seconds S] [--fps F]` writes a recording with its true values
@@ -108,15 +112,13 @@ diameter). One user at a time; copy the folder to back it up or share it.
 Recording from a terminal (the older capture script): `libredrop-capture --video 20 --size 640x480 --fps 120 --sample sheet-A --side front
 --direction MD --liquid DMC --volume 2` (installed with the .deb; needs python3-opencv, ffmpeg, v4l-utils).
 
-S is proportional to the image scale: compare samples measured at the same scale. Not yet tried on real
-separators.
+S is proportional to the image scale: compare samples measured at the same scale.
 
 Command line: `LibreDropCLI video FILE --scale 94.23 --at 0.1,1,10 --evaporation 0.018` prints the same values;
 `LibreDropCLI pendant FILE --scale … --bottom ROW --from T0 --to T1` gives the surface tension from the hanging drop
 before contact (only reliable for large drops and a verified scale).
 
-Planned: live camera and recording in the program, camera control, surface tension in the program, surface free
-energy for non-absorbing samples.
+Planned: surface tension in the program, surface free energy for non-absorbing samples.
 
 ## Install
 

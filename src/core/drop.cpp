@@ -6,7 +6,12 @@
 #include <functional>
 #include <numeric>
 
+#include "film.h"
+#include "landing.h"
+#include "report.h"
+#include "scene.h"
 #include "pendant.h"
+#include "report.h"
 #include "scene.h"
 #include "younglaplace.h"
 
@@ -83,14 +88,20 @@ Baseline findBaseline(const GrayImage& im, double T) {
     const std::vector<Pt> L = lowest({pts.begin(), pts.begin() + long(nLeft)});
     const std::vector<Pt> R = lowest({pts.begin() + long(nLeft), pts.end()});
     // each side on its own must look like a substrate edge: straight and nearly level
-    auto sideOk = [](const std::vector<Pt>& side, double* a, double* b) {
+    auto sideOk = [](const std::vector<Pt>& side, double* a, double* b, double most = 5) {
         double rms;
-        return side.size() >= 6 && fitLine(side, a, b, &rms) && rms < 1.0 && std::abs(*b) < std::tan(5 * M_PI / 180);
+        return side.size() >= 6 && fitLine(side, a, b, &rms) && rms < 1.0 && std::abs(*b) < std::tan(most * M_PI / 180);
     };
     double la = 0, lb = 0, ra = 0, rb = 0;
     const bool lOk = sideOk(L, &la, &lb), rOk = sideOk(R, &ra, &rb);
     double a, b, rms;
-    if (lOk && rOk) {
+    // (tilted further than a side alone is believed: both sides lie on one line)
+    double sa, sb;
+    std::vector<Pt> line = L;
+    line.insert(line.end(), R.begin(), R.end());
+    const bool tilted = !(lOk && rOk) && sideOk(L, &sa, &sb, 11) && sideOk(R, &sa, &sb, 11) && fitLine(line, &a, &b, &rms) && rms < 0.5;
+    if (tilted) {
+    } else if (lOk && rOk) {
         std::vector<Pt> both = L;
         both.insert(both.end(), R.begin(), R.end());
         if (!fitLine(both, &a, &b, &rms)) return bl;
@@ -110,6 +121,59 @@ Baseline findBaseline(const GrayImage& im, double T) {
 }
 
 // Baseline through the reflection contact points of the largest dark blob that is not the substrate or stage.
+// Near 90 degrees the waist between a drop and its mirror image is shallow: blur fills it, and a lighter mirror image
+// moves it. Two things tell the surface better, where they are seen: the step from the drop's dark to the lighter image,
+// the same in most columns; or a silhouette that is the same upwards and downwards, about its middle row.
+// How far (px) the surface lies below the line through pl and pr; NaN: neither is seen.
+double mirrorPlane(const GrayImage& im, const std::vector<int>& lab, int id, int y0, int y1, Pt pl, Pt pr) {
+    const double b = (pr.y - pl.y) / (pr.x - pl.x), base = pr.x - pl.x, ym = 0.5 * (pl.y + pr.y);
+    const int reach = int(0.25 * std::max(y1 - y0, 20));
+    std::vector<double> steps;
+    int columns = 0;
+    for (double t = 0.15; t <= 0.851; t += 0.02) {
+        const double x = pl.x + t * base, y = pl.y + b * (x - pl.x);
+        ++columns;
+        if (y - reach < 6 || y + reach > im.h - 7) continue;
+        auto mean = [&](double d) {   // (three rows, five columns)
+            double m = 0;
+            for (int i = -1; i <= 1; ++i)
+                for (int k = -2; k <= 2; ++k) m += bilinear(im, x + k, y + d + i) / 15;
+            return m;
+        };
+        double most = 0, at = 0;
+        for (int d = -reach; d <= reach; ++d)
+            if (const double g = mean(d + 3.0) - mean(d - 3.0); g > most) most = g, at = d;
+        const double above = mean(at - 6), below = mean(at + 6);
+        if (below - above < 14) continue;
+        double d = at - 6;   // where it is half way
+        while (d < at + 6 && mean(d) < 0.5 * (above + below)) d += 0.25;
+        steps.push_back(d);
+    }
+    auto middle = [](std::vector<double> v) {
+        std::nth_element(v.begin(), v.begin() + long(v.size() / 2), v.end());
+        return v[v.size() / 2];
+    };
+    if (steps.size() > 0.8 * columns) {
+        const double m = middle(steps);
+        std::vector<double> dev;
+        for (double d : steps) dev.push_back(std::abs(d - m));
+        if (middle(dev) < 0.8) return m;
+    }
+    auto width = [&](int y) {
+        int n = 0;
+        for (int x = 0; x < im.w; ++x) n += lab[std::size_t(y) * im.w + x] == id;
+        return n;
+    };
+    const double mid = 0.5 * (y0 + y1);
+    const int half = (y1 - y0) / 2;
+    if (half < 15 || std::abs(b) > 0.02) return kNaN;
+    for (double part = 0.2; part <= 0.91; part += 0.1) {
+        const int d = int(part * half);
+        if (std::abs(width(int(std::floor(mid)) - d) - width(int(std::ceil(mid)) + d)) > 2) return kNaN;
+    }
+    return mid - ym;
+}
+
 Baseline findReflectionBaseline(const GrayImage& im, double T) {
     Baseline bl;
     std::vector<int> lab;
@@ -126,6 +190,8 @@ Baseline findReflectionBaseline(const GrayImage& im, double T) {
     if (std::abs(b) > std::tan(5 * M_PI / 180)) return bl;
     bl.p0 = {0.5 * (pl.x + pr.x), 0.5 * (pl.y + pr.y)};
     bl.angle = std::atan(b);
+    if (const double d = mirrorPlane(im, lab, best->id, best->y0, best->y1, pl, pr); std::abs(d) > 0.7) bl.p0.y += d;
+    else bl.faint = std::isnan(d);
     bl.found = true;
     bl.reflection = true;
     return bl;
@@ -376,7 +442,14 @@ AngleResult tangentMethod(const std::vector<Pt>& P, const AngleResult& guess, do
 // residual keeps the least-squares problem smooth where points cross the curve.
 double profileDistance(const Profile& pr, double x, double z) {
     double best = 1e300, sign = 1;
-    for (std::size_t i = 1; i < pr.X.size(); ++i) {
+    // No point of the path is nearer than the distance here less the way to it along the path: whatever cannot come
+    // nearer than the nearest of some points along it is passed over (same result, some 20 times faster).
+    const std::size_t n = pr.X.size();
+    const double ds = n > 3 ? pr.S[3] - pr.S[2] : 0;   // (no step is longer)
+    double bound = 1e300;
+    for (std::size_t i = 0; i < n; i += 16) bound = std::min(bound, (x - pr.X[i]) * (x - pr.X[i]) + (z - pr.Z[i]) * (z - pr.Z[i]));
+    bound = std::sqrt(bound);
+    for (std::size_t i = 1; i < n; ++i) {
         const double ax = pr.X[i - 1], az = pr.Z[i - 1], bx = pr.X[i] - ax, bz = pr.Z[i] - az;
         const double L = bx * bx + bz * bz;
         const double t = L > 0 ? std::clamp(((x - ax) * bx + (z - az) * bz) / L, 0.0, 1.0) : 0.0;
@@ -385,6 +458,7 @@ double profileDistance(const Profile& pr, double x, double z) {
             best = d;
             sign = bx * (z - az) - bz * (x - ax) > 0 ? -1 : 1;   // left of the path from the apex = inside
         }
+        if (const double spare = std::sqrt(d) - bound; ds > 0 && spare > 4 * ds) i += std::size_t(spare / ds) - 2;
     }
     return sign * std::sqrt(best);
 }
@@ -465,7 +539,92 @@ bool DropAnalysis::hasCheck(const QString& id) const {
     return std::any_of(checks.begin(), checks.end(), [&id](const Check& c) { return c.id == id; });
 }
 
-DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
+namespace {
+
+// How much the mean angle changes when each contact point moves along the outline by its uncertainty: the outline's
+// direction turns with its curvature there, and the mean takes half of each side (the baseline's tilt cancels).
+constexpr double kUBase = 0.47, kUFloor = 0.36;   // (degrees)
+
+double baselineUncertainty(const DropAnalysis& a, double sigmaL, double sigmaR) {
+    const std::vector<Pt>& c = a.fitted;
+    if (c.size() < 20 || !(a.apexRadiusPx > 0)) {   // no Young-Laplace profile: the circle through the outline
+        const AngleResult* ci = a.method(QStringLiteral("circle"));
+        if (!ci || !ci->ok || !(a.baseWidthPx > 0)) return kNaN;
+        const double sn = std::max(0.2, std::sin(ci->mean() / kDeg)), R = 0.5 * a.baseWidthPx / sn;
+        return std::hypot(0.5 * std::hypot(sigmaL, sigmaR) / (R * sn) * kDeg, 3.0);
+    }
+    const double L = std::max(6.0, 0.15 * a.apexRadiusPx);
+    auto turn = [&](bool left) {   // curvature (1/px) over the last stretch L of the fitted outline
+        const std::size_t n = c.size();
+        auto p = [&](std::size_t i) { return left ? c[i] : c[n - 1 - i]; };
+        std::vector<double> s{0}, dir;
+        std::size_t i = 1;
+        for (; i < n && s.back() < L; ++i) {
+            const Pt q = p(i), o = p(i - 1);
+            const double d = std::hypot(q.x - o.x, q.y - o.y);
+            if (d < 1e-9) { s.push_back(s.back()), dir.push_back(dir.empty() ? 0 : dir.back()); continue; }
+            s.push_back(s.back() + d), dir.push_back(std::atan2(q.y - o.y, q.x - o.x));
+        }
+        if (dir.size() < 3 || s.back() <= 0) return 1 / a.apexRadiusPx;
+        const std::size_t k = dir.size() - 1;
+        const double ds = 0.5 * (s[k] + s[k + 1]) - 0.5 * (s[0] + s[1]);
+        return ds > 0 ? std::abs(std::remainder(dir[k] - dir[0], 2 * M_PI)) / ds : 1 / a.apexRadiusPx;
+    };
+    const double sl = std::max(0.2, std::abs(std::sin(0.5 * (a.methods[0].left + a.methods[0].right) / kDeg)));
+    // (sigma: how far the contact point may lie along a steep outline; on a flat one the height decides)
+    return 0.5 * std::hypot(turn(true) * sigmaL / sl, turn(false) * sigmaR / sl) * kDeg;
+}
+
+// What the baseline does to the angle, how far the methods and the two sides lie apart, and blur against the drop's size:
+// factors set on drawn drops of known angle (tests/test_uncertainty.cpp), so that the true angle lies within +- in about
+// 68 % of the pictures. A flat, clean picture still leaves some tenths of a degree.
+double angleUncertaintyOf(const DropAnalysis& a, double baseline) {
+    if (!std::isfinite(baseline)) return kNaN;
+    const AngleResult *yl = a.method(QStringLiteral("young-laplace")), *tg = a.method(QStringLiteral("tangent"));
+    const bool both = yl && yl->ok && tg && tg->ok;
+    const AngleResult* ci = a.method(QStringLiteral("circle"));
+    const double methods = both ? std::abs(yl->mean() - tg->mean())
+                           : yl && yl->ok && ci && ci->ok && yl->mean() < 70 ? 2 * std::abs(yl->mean() - ci->mean()) : 0;
+    const double sides = tg && tg->ok ? 0.5 * std::abs(tg->left - tg->right) : 0;
+    const double blur = std::isfinite(a.edgeWidthPx) && a.apexRadiusPx > 0 ? a.edgeWidthPx / a.apexRadiusPx * kDeg : 0;
+    // a low drop only a few times as high as its edge is wide: the blur rounds its corners off
+    const double theta = yl && yl->ok ? yl->mean() : kNaN;
+    const double low = theta < 60 && a.heightPx > 0 && std::isfinite(a.edgeWidthPx)
+                           ? 0.35 * theta * std::min(1.0, (60 - theta) / 20) * std::max(0.0, a.edgeWidthPx / a.heightPx - 0.15) : 0;
+    auto sq = [](double v) { return v * v; };
+    return std::sqrt(sq(low) + sq(kUBase * baseline) + sq(0.25 * methods) + sq(0.21 * sides) + sq(0.008 * blur) + sq(kUFloor));
+}
+
+// The picture without the needle, when that hangs free above the drop (and its run in the top row): dark from the top row
+// down to a gap above another dark thing on the surface.
+GrayImage withoutNeedle(const GrayImage& im, double T, const std::vector<int>& lab, const std::vector<Blob>& blobs, const Baseline& bl, int* nl, int* nr) {
+    auto id = [&](int x, int y) { return lab[std::size_t(y) * im.w + x]; };
+    auto baseY = [&](double x) { return bl.p0.y + std::tan(bl.angle) * (x - bl.p0.x); };
+    std::vector<char> free(blobs.size() + 1, 0);
+    for (const Blob& b : blobs) free[std::size_t(b.id)] = b.y0 == 0 && b.n > 20 && b.y1 < std::min(baseY(b.x0), baseY(b.x1)) - 6;
+    // what is left on the surface: a drop's width, at least
+    int left = 0, most = 0;
+    for (int x = 0; x < im.w; ++x) {
+        int n = 0;
+        for (int y = std::max(0, int(baseY(x)) - 8); y < std::min(im.h, int(baseY(x)) - 1); ++y) n += im.at(x, y) < T && !free[std::size_t(id(x, y))];
+        left = n >= 2 ? left + 1 : 0, most = std::max(most, left);
+    }
+    if (most < 20) return {};
+    int widest = 0;
+    for (int x = 0, l = 0; x < im.w; ++x) {
+        if (!free[std::size_t(id(x, 0))]) { l = x + 1; continue; }
+        if (x - l + 1 > widest) widest = x - l + 1, *nl = l, *nr = x;
+    }
+    if (*nl < 0) return {};
+    GrayImage out = im;
+    const float bright = float(percentile(im, 0.98));
+    for (int y = 0; y < im.h; ++y)
+        for (int x = 0; x < im.w; ++x)
+            if (free[std::size_t(id(x, y))]) out.at(x, y) = bright;
+    return out;
+}
+
+DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     DropAnalysis a;
     if (im.w < 50 || im.h < 50) {
         a.error = QStringLiteral("image too small");
@@ -501,13 +660,23 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
         return a;
     }
     const Baseline& bl = a.baseline;
+    const bool traced = !opt.outline.empty();   // the outline is known: only the fits are to be made
+    if (traced) a.outline = opt.outline;
     auto baseY = [&](double x) { return bl.p0.y + std::tan(bl.angle) * (x - bl.p0.x); };
-    auto isDark = [&](int x, int y) { return im.at(x, y) < T && y < baseY(x) - 1.0; };   // above the substrate
 
+    if (!traced) {
+    // A needle that hangs free above the drop is no part of it, wherever it hangs and however it leans.
+    int needleL = -1, needleR = -1;   // its run in the top row
+    std::vector<int> lab;
+    const std::vector<Blob> blobs = labelDark(im, T, &lab);
+    const GrayImage without = withoutNeedle(im, T, lab, blobs, bl, &needleL, &needleR);
+    bool freeNeedle = needleL >= 0;
+    const GrayImage& g = freeNeedle ? without : im;
+    auto isDark = [&](int x, int y) { return g.at(x, y) < T && y < baseY(x) - 1.0; };   // above the substrate
     // drop columns: dark pixels above the baseline
     std::vector<int> count(std::size_t(im.w), 0);
     for (int x = 0; x < im.w; ++x)
-        for (int y = 0; y < std::min(im.h, int(baseY(x)) - 1); ++y) count[std::size_t(x)] += im.at(x, y) < T;
+        for (int y = 0; y < std::min(im.h, int(baseY(x)) - 1); ++y) count[std::size_t(x)] += g.at(x, y) < T;
     const int xMax = int(std::max_element(count.begin(), count.end()) - count.begin());
     if (count[std::size_t(xMax)] < 3) {
         a.error = QStringLiteral("no drop");
@@ -522,7 +691,7 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
         // count again without the last 3 px above the surface; only if the drop still reaches the edge is it cut off
         std::vector<int> strict(std::size_t(im.w), 0);
         for (int x = 0; x < im.w; ++x)
-            for (int y = 0; y < std::min(im.h, int(baseY(x)) - 3); ++y) strict[std::size_t(x)] += im.at(x, y) < T;
+            for (int y = 0; y < std::min(im.h, int(baseY(x)) - 3); ++y) strict[std::size_t(x)] += g.at(x, y) < T;
         int s0 = xMax, s1 = xMax;
         while (s0 > 0 && strict[std::size_t(s0 - 1)] >= 2) --s0;
         while (s1 < im.w - 1 && strict[std::size_t(s1 + 1)] >= 2) ++s1;
@@ -536,17 +705,24 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
                  QStringLiteral("The drop reaches the edge of the image: move the sample or use a smaller drop."));
     const int xc = (x0 + x1) / 2;
 
-    // needle: a dark run at the top of the image above the drop
-    int needleL = -1, needleR = -1;
-    if (im.at(xc, 0) < T || im.at(xMax, 0) < T) {
-        int s = im.at(xc, 0) < T ? xc : xMax;
-        needleL = needleR = s;
-        while (needleL > 0 && im.at(needleL - 1, 0) < T) --needleL;
-        while (needleR < im.w - 1 && im.at(needleR + 1, 0) < T) ++needleR;
-        a.needle = true;
-        a.needleWidthPx = needleR - needleL + 1;
+    // needle: a dark run at the top of the image above the drop, or (leaning) one that the drop is joined to; what else is
+    // dark at the top has been taken away as free
+    a.needle = freeNeedle;
+    {
+        int s = g.at(xc, 0) < T ? xc : g.at(xMax, 0) < T ? xMax : -1;
+        if (s < 0) {
+            const int id = lab[std::size_t(std::max(0, int(baseY(xMax)) - 3)) * im.w + xMax], reach = int(0.2 * baseY(xc));
+            for (int x = std::max(1, x0 - reach); id && x < std::min(im.w - 1, x1 + reach) && s < 0; ++x)
+                if (lab[std::size_t(x)] == id) s = x;
+        }
+        if (s >= 0) {
+            needleL = needleR = s;
+            while (needleL > 0 && g.at(needleL - 1, 0) < T) --needleL;
+            while (needleR < im.w - 1 && g.at(needleR + 1, 0) < T) ++needleR;
+            a.needle = true, freeNeedle = false;
+        }
     }
-
+    if (a.needle) a.needleWidthPx = needleR - needleL + 1;
     // rows: left and right ends of the dark run through the drop centre
     struct Row {
         double y, l, r;
@@ -587,16 +763,20 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
             }
         if (l == 0 || r == im.w - 1) continue;
         // a side is an edge only where the run ends at background (not where it meets the substrate)
-        const double al = im.at(l - 1, y), cl = im.at(l, y), ar = im.at(r + 1, y), cr = im.at(r, y);
+        const double al = g.at(l - 1, y), cl = g.at(l, y), ar = g.at(r + 1, y), cr = g.at(r, y);
         Row row{double(y), al >= T ? l - 1 + (al - T) / (al - cl) : kNaN, ar >= T ? r + (cr - T) / (cr - ar) : kNaN};
         rows.push_back(row);
         col = (l + r) / 2;
     }
-    if (a.needle) {   // touching: the needle's centre column is dark all the way down to the substrate
+    if (a.needle && !freeNeedle) {   // touching: the needle's centre column is dark all the way down to the substrate
         const int nx = (needleL + needleR) / 2;
         a.needleTouches = true;
-        for (int y = 0; y < std::min(im.h, int(baseY(nx)) - 1) && a.needleTouches; ++y) a.needleTouches = im.at(nx, y) < T;
+        for (int y = 0; y < std::min(im.h, int(baseY(nx)) - 1) && a.needleTouches; ++y) a.needleTouches = g.at(nx, y) < T;
+        const int id = lab[std::size_t(std::max(0, int(baseY(xMax)) - 3)) * im.w + xMax];
+        a.needleTouches |= id && lab[std::size_t(nx)] == id;   // (it leans or is bent)
     }
+    double neck = -1, neckX = 0, lean = 0, wide = 0;   // where the needle leaves the drop (row, middle), and how it goes on below that
+    auto onNeedle = [&](double x, double y) { return neck >= 0 && y < wide && std::abs(x - neckX - lean * (y - neck)) < 0.5 * a.needleWidthPx + 3; };
     if (a.needleTouches && !rows.empty()) {   // leave out the needle: runs as narrow as it, above the widest row
         std::size_t widest = 0;
         for (std::size_t i = 0; i < rows.size(); ++i)
@@ -605,23 +785,33 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
                 widest = i;
         for (std::size_t i = widest; i < rows.size(); ++i)
             if (rows[i].r - rows[i].l < 1.6 * a.needleWidthPx) {
+                std::size_t n = i;
+                while (n < rows.size() && !(rows[n].r - rows[n].l < 1.15 * a.needleWidthPx + 2)) ++n;
+                if (n < rows.size()) {
+                    auto middle = [&](std::size_t k) { return 0.5 * (rows[k].l + rows[k].r); };
+                    const std::size_t from = std::min(n + 4, rows.size() - 1), far = std::min(n + 44, rows.size() - 1);
+                    if (far > from + 9 && std::isfinite(middle(from)) && std::isfinite(middle(far))) lean = (middle(from) - middle(far)) / (rows[from].y - rows[far].y);
+                    wide = rows[widest].y, neck = rows[n].y, neckX = middle(from) + lean * (neck - rows[from].y);
+                }
                 rows.resize(i);
                 break;
             }
     }
     for (const Row& r : rows) {
-        if (std::isfinite(r.l)) a.outline.push_back({r.l, r.y});
-        if (std::isfinite(r.r)) a.outline.push_back({r.r, r.y});
+        if (std::isfinite(r.l) && !onNeedle(r.l, r.y)) a.outline.push_back({r.l, r.y});
+        if (std::isfinite(r.r) && !onNeedle(r.r, r.y)) a.outline.push_back({r.r, r.y});
     }
     // columns: top edge of the drop (from above, below the needle)
     for (int x = x0; x <= x1; ++x) {
-        if (a.needle && x >= needleL - 3 && x <= needleR + 3) continue;
+        if (a.needle && !freeNeedle && neck < 0 && x >= needleL - 3 && x <= needleR + 3) continue;
         for (int y = 1; y < std::min(im.h, int(baseY(x)) - 1); ++y)
-            if (im.at(x, y - 1) >= T && im.at(x, y) < T) {
-                const double yy = y - 1 + (im.at(x, y - 1) - T) / (im.at(x, y - 1) - im.at(x, y));
-                if (yy < baseY(x) - 1.5) a.outline.push_back({double(x), yy});
+            if (g.at(x, y - 1) >= T && g.at(x, y) < T) {
+                const double yy = y - 1 + (g.at(x, y - 1) - T) / (g.at(x, y - 1) - g.at(x, y));
+                if (yy < baseY(x) - 1.5 && yy > neck && !onNeedle(x, yy)) a.outline.push_back({double(x), yy});
                 break;
             }
+    }
+
     }
 
     // baseline frame
@@ -698,16 +888,39 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
         }
     }
 
+    if (base.ok) {   // the surface beside the drop, against the drop
+        const Pt X[2] = {bl.toImage(base.contactL), bl.toImage(base.contactR)};
+        std::vector<double> g;
+        for (int s = 0; s < 2; ++s)
+            for (double o = 10; o <= 30; o += 4)
+                for (double d = 5; d <= 11; d += 2)
+                    if (const double v = bilinear(im, X[s].x + (s ? o : -o), X[s].y + d); std::isfinite(v)) g.push_back(v);
+        if (g.size() > 20) {
+            std::nth_element(g.begin(), g.begin() + long(g.size() / 2), g.end());
+            a.surfaceDark = g[g.size() / 2] < a.dark + 0.08 * (a.background - a.dark);
+        }
+    }
+
     // checks
     if (bl.oneSide)
         addCheck(a, Check::Warning, QStringLiteral("baseline-side"),
                  QStringLiteral("The substrate is visible on one side of the drop only: the baseline comes from that side. "
                                 "Centre the drop for a reliable baseline."));
+    // the outline ends at something dark that goes up to the picture's top: a contact point is behind it
+    for (int side : {-1, 1}) {
+        const Pt end = *std::max_element(a.outline.begin(), a.outline.end(), [&](Pt p, Pt q) { return side * p.x < side * q.x; });
+        const int x = int(std::lround(end.x)) + 3 * side, below = std::min(im.h, int(end.y) - 1);
+        bool hidden = x >= 0 && x < im.w && below > 20;
+        for (int y = 0; y < below && hidden; ++y) hidden = im.at(x, y) < T;
+        if (hidden)
+            addCheck(a, Check::Error, QStringLiteral("hidden"),
+                     QStringLiteral("Something dark beside the drop hides one of its contact points: move it, or the sample."));
+    }
     const double tiltDeg = bl.angle * kDeg;
     if (std::abs(tiltDeg) > 0.5)
         addCheck(a, Check::Warning, QStringLiteral("tilt"),
-                 QStringLiteral("The baseline is tilted by %1°: level the stage or the camera (the drop may run downhill).")
-                     .arg(tiltDeg, 0, 'f', 1));
+                 QStringLiteral("The baseline is tilted by %1°: level the stage or the camera, or lay the film flat (the drop may run downhill).")
+                     .arg(std::abs(tiltDeg), 0, 'f', 1));
     if (bl.rmsPx > 1.0)
         addCheck(a, Check::Warning, QStringLiteral("flat"),
                  QStringLiteral("The substrate edge is not straight (%1 px scatter): tape the sample flat on a glass slide.")
@@ -734,7 +947,199 @@ DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
     if (yl.r.ok && yl.r.left < 10)
         addCheck(a, Check::Info, QStringLiteral("lowangle"),
                  QStringLiteral("Below 10° the height–width method is the most robust; small errors in the baseline matter more."));
+    a.angleUncertainty = angleUncertaintyOf(a, baselineUncertainty(a, opt.sigmaL, opt.sigmaR));
+    if (const AngleResult& fit = yl.r.ok ? yl.r : circ; fit.ok && a.apexRadiusPx > 0 && fit.rmsPx > std::max(1.0, 0.01 * a.apexRadiusPx))   // the fit misses its outline
+        a.angleUncertainty = std::hypot(a.angleUncertainty, 2 * fit.rmsPx / a.apexRadiusPx * kDeg);
+    if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.faint && yl && yl->ok && yl->mean() > 80 && yl->mean() < 97) {
+        a.angleUncertainty = std::hypot(a.angleUncertainty, 3.5);
+        addCheck(a, Check::Warning, QStringLiteral("mirror"),
+                 QStringLiteral("Near 90° the drop and its mirror image run into each other: the surface may lie some pixels away. Focus on "
+                                "the drop's edge, or set the baseline by hand."));
+    }
     return a;
+}
+
+constexpr const char* kByHand = "Set the baseline by hand: drag its two ends to the points where the drop meets the film.";
+
+// Is this a drop's angle at all? What fails here is not reported (Error), or only pointed out when the user has set
+// the baseline.
+void judge(const GrayImage& im, DropAnalysis& a, const DropOptions& opt) {
+    if (!a.ok) return;
+    const Check::Level level = opt.baselineByHand ? Check::Warning : Check::Error;
+    const AngleResult* yl = a.method(QStringLiteral("young-laplace"));
+    const AngleResult* tg = a.method(QStringLiteral("tangent"));
+    const AngleResult* ci = a.method(QStringLiteral("circle"));
+    const AngleResult* main = yl && yl->ok ? yl : tg && tg->ok ? tg : ci && ci->ok ? ci : nullptr;
+    if (!main) return;
+    // (no drop is higher than twice its radius; an outline that is has something else in it)
+    const double size = std::max(std::min(a.heightPx, a.apexRadiusPx > 0 ? 2 * a.apexRadiusPx : a.heightPx), 0.5 * a.baseWidthPx);
+    if (main->rmsPx > std::max(2.5, 0.03 * size))
+        addCheck(a, level, QStringLiteral("shape"),
+                 QStringLiteral("The outline is not that of a drop (it lies %1 px from the fitted shape). %2")
+                     .arg(main->rmsPx, 0, 'f', 1).arg(QLatin1String(kByHand)));
+    if (yl && yl->ok && tg && tg->ok && std::abs(yl->mean() - tg->mean()) > 15)
+        addCheck(a, level, QStringLiteral("methods"),
+                 QStringLiteral("The methods disagree (Young–Laplace %1°, tangent %2°): the outline near the contact points is "
+                                "not the drop's. %3")
+                     .arg(yl->mean(), 0, 'f', 0).arg(tg->mean(), 0, 'f', 0).arg(QLatin1String(kByHand)));
+    // The baseline at the drop's widest place, while the outline below it goes on inwards to a waist and only then
+    // widens again (the mirror image, or the sample): the contact points are at the waist.
+    if (!a.baseline.reflection && main->mean() > 60 && main->mean() < 105) {   // (a mirror image gave its own waist)
+        const double T = a.threshold, R = std::max(10.0, a.apexRadiusPx);
+        double in[2] = {0, 0}, back[2] = {0, 0};
+        for (int s = 0; s < 2; ++s) {
+            const Pt c0 = a.baseline.toImage(s ? main->contactR : main->contactL);
+            const int dir = s ? 1 : -1;
+            int x = int(std::lround(c0.x));
+            const int x00 = x;
+            double most = 0;
+            bool ended = false;
+            for (int y = int(c0.y) + 2; y < std::min(im.h - 1.0, c0.y + 1.2 * R) && !ended; ++y) {
+                int moved = 0;
+                if (x < 1 || x >= im.w - 1) break;
+                if (im.at(x, y) < T) while (x + dir > 0 && x + dir < im.w - 1 && im.at(x + dir, y) < T && moved < 6) x += dir, ++moved;
+                else while (im.at(x, y) >= T && x - dir > 0 && x - dir < im.w - 1 && moved < 6) x -= dir, ++moved;
+                const double inward = -dir * (x - x00);
+                if (inward < -4) break;
+                most = std::max(most, inward);
+                in[s] = most;
+                if (moved >= 6 || inward < most - 0.02 * R - 1) back[s] = 1, ended = true;   // a kink: the waist
+            }
+        }
+        if (std::min(in[0], in[1]) > std::max(3.0, 0.03 * R) && back[0] > 0 && back[1] > 0)
+            addCheck(a, level, QStringLiteral("waist"),
+                     QStringLiteral("The baseline lies at the drop's widest place, but the outline goes on inwards below it: the "
+                                    "contact points are lower. %1").arg(QLatin1String(kByHand)));
+    }
+}
+
+}  // namespace
+
+bool plainDrop(const DropAnalysis& a);
+
+namespace {
+
+DropAnalysis analyzeOne(const GrayImage& im, const DropOptions& opt, bool* film) {
+    DropAnalysis a = measure(im, opt);
+    judge(im, a, opt);
+    if (opt.baseline || !opt.outline.empty() || im.w < 50 || im.h < 50 || a.background < 60) return a;
+    // Not a drop on a flat surface seen at both sides of the picture? Then the drop itself, on its own baseline.
+    const std::vector<FilmDrop> films = findFilmDrops(im);
+    *film = !films.empty();
+    if (films.empty()) {
+        if (lowHump(a))
+            addCheck(a, Check::Error, QStringLiteral("bump"),
+                     (a.needleTouches ? QStringLiteral("The needle is in the drop, and it cannot be told where the drop meets the surface: withdraw the needle first. %1")
+                                      : QStringLiteral("No drop is seen: the outline does not meet the surface at a corner on both sides (a bump of the sample?). %1"))
+                         .arg(QLatin1String(kByHand)));
+        lookBelow(im, &a);
+        return a;
+    }
+    // the one below the needle, else the largest
+    const SetupView v = films.size() > 1 ? lookAtSetup(im) : SetupView{};
+    auto rank = [&](const FilmDrop& d) {
+        const double w = d.flat ? d.right.x - d.left.x : 2 * d.radius, x = d.flat ? 0.5 * (d.left.x + d.right.x) : d.xc;
+        return std::pair<bool, double>(v.needle && std::abs(v.x - x) < 0.5 * w + v.width, w);
+    };
+    const FilmDrop& f = *std::max_element(films.begin(), films.end(), [&](const FilmDrop& p, const FilmDrop& q) { return rank(p) < rank(q); });
+    if (!keepFlat(im, a, 0, f)) return measureFilmDrop(im, f, opt);
+    if (f.unsure > 0 || ((f.sameDark || f.doubt > 0) && lookAtSetup(im).sheet)) takeDoubt(f, &a);
+    else lookBelow(im, &a);
+    return a;
+}
+
+}  // namespace
+
+DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
+    bool film = false;
+    DropAnalysis a = analyzeOne(im, opt, &film);
+    if (opt.baseline || !opt.outline.empty() || im.w < 50 || im.h < 50 || a.background < 60 || (film && usable(a)) || plainDrop(a)) return a;
+    // No drop, or none that can be measured? The picture as a whole has the last word, so that every way of looking at it
+    // gives the same answer.
+    const SetupView v = lookAtSetup(im);
+    if (!v.needle || !v.sample) return a;
+    SceneOptions so;
+    so.drop = opt;
+    const Scene s = analyzeScene(im, so);
+    if (s.noDrop || !s.doubt.isEmpty()) {
+        DropAnalysis none;
+        none.dark = a.dark, none.background = a.background, none.threshold = a.threshold;
+        none.noDrop = s.noDrop;
+        none.error = s.noDrop ? QString::fromLatin1(kNoDrop) : s.doubt;
+        return none;
+    }
+    return a;
+}
+
+// A drop's shape down to a surface that is seen, straight, on both sides, where the methods find the same corner. (On a film
+// lighter than the drop that line may be its rear edge, with the contact points in front of it.)
+bool plainDrop(const DropAnalysis& a) {
+    const AngleResult *yl = a.method(QStringLiteral("young-laplace")), *tg = a.method(QStringLiteral("tangent"));
+    const AngleResult* corner = tg && tg->ok ? tg : a.method(QStringLiteral("circle"));   // (few points beside a needle: the circle)
+    if (!corner || !corner->ok) return false;
+    return usable(a) && !a.baseline.reflection && a.baseline.found && !a.baseline.oneSide && a.baseline.rmsPx < 0.4 && a.surfaceDark && a.heightPx > 4.5 && yl && yl->ok &&
+           yl->rmsPx < 0.35 && std::abs(yl->mean() - corner->mean()) < 0.07 * yl->mean() + 2.5;
+}
+
+bool lowHump(const DropAnalysis& a) {
+    if (qEnvironmentVariableIsSet("LIBREDROP_DEBUG")) qDebug("low hump? one side %d, mirror %d, rms %.2f", a.baseline.oneSide, a.baseline.reflection, a.baseline.rmsPx);
+    if (!a.ok || !(a.baseWidthPx > 0) || 2 * std::atan(2 * a.heightPx / a.baseWidthPx) > 35 * M_PI / 180) return false;
+    if (!a.baseline.reflection) {
+        // Too low for its corners to be looked at (findFlatDrops): on a surface that is straight on both sides, an outline
+        // that is a cap's down to the surface is a drop's.
+        const double theta = 2 * std::atan(2 * a.heightPx / a.baseWidthPx) * 180 / M_PI;
+        const AngleResult* c = a.method(QStringLiteral("circle"));
+        if (plainDrop(a)) return false;   // (so is one that fits a drop's shape down to the surface; a needle in it may hide the rest)
+        return !((a.heightPx < 9 || theta < 11) && a.baseline.found && !a.baseline.oneSide && a.baseline.rmsPx < 0.4 && a.heightPx > 4.5 && c && c->ok &&
+                 c->rmsPx < 0.35 && std::abs(c->mean() - theta) < 0.15 * theta);
+    }
+    // (with its mirror image, a drop's edge has no surface beside it that could show a corner: its outline must be smooth)
+    double rms = kNaN;
+    for (const AngleResult& m : a.methods)
+        if (m.ok && std::isfinite(m.rmsPx) && m.method != QLatin1String("tangent") && !(m.rmsPx > rms)) rms = m.rmsPx;
+    return !(rms < std::max(1.2, 0.05 * a.heightPx));
+}
+
+bool keepFlat(const GrayImage& im, const DropAnalysis& a, double x0, const FilmDrop& f) {
+    if (!a.ok || std::any_of(a.checks.begin(), a.checks.end(), [](const Check& c) { return c.level == Check::Error; })) return false;
+    const AngleResult* m = nullptr;
+    for (const char* n : {"young-laplace", "tangent", "circle"})
+        if (!m && a.method(QString::fromLatin1(n))->ok) m = a.method(QString::fromLatin1(n));
+    if (!m) return false;
+    const Pt l = a.baseline.toImage(m->contactL), r = a.baseline.toImage(m->contactR);
+    if (f.xc < l.x + x0 || f.xc > r.x + x0) return false;   // another thing than this drop
+    if (a.baseline.reflection && r.x - l.x < (f.flat ? 1.1 * (f.right.x - f.left.x) : 2.15 * f.radius)) {   // the drop and its mirror image stand free (no film beside them): the corners are exact
+        int beside = 0;
+        for (int side = 0; side < 2; ++side) {
+            const Pt c = side ? r : l;
+            const int x = int(c.x + x0 + (side ? 0.25 : -0.25) * (f.flat ? 0.5 * (f.right.x - f.left.x) : f.radius));
+            if (x < 0 || x >= im.w) continue;
+            bool dark = false;
+            for (int y = std::max(0, int(c.y - 0.3 * f.radius)); y <= std::min(im.h - 1.0, c.y + 0.3 * f.radius); ++y) dark |= im.at(x, y) < a.threshold;
+            beside += dark;
+        }
+        if (beside < 2) return true;
+    }
+    if (f.hidden) return false;
+    if (f.flat && !a.method(QStringLiteral("young-laplace"))->ok) return false;
+    if (f.flat) {   // (its circle is much wider than the drop; a film's edge behind it is only some pixels higher)
+        const double along = 4 + 0.04 * (f.right.x - f.left.x);
+        return std::abs(l.y - f.left.y) < 2.5 && std::abs(r.y - f.right.y) < 2.5 && std::abs(l.x + x0 - f.left.x) < along && std::abs(r.x + x0 - f.right.x) < along;
+    }
+    // the same contact points; under an overhanging drop each pixel counts, and the film's edge beside the drop does not
+    // give them well enough
+    const double far = f.below > 0 || f.inFront ? 1.5 : m->mean() < 118 ? std::max(6.0, 0.08 * f.radius) : 2.0;
+    // a straight edge on both sides of the picture passes through both points: that is the surface (near 180° the blur
+    // hides where along it the drop begins)
+    const double hl = a.baseline.toUv({f.left.x - x0, f.left.y}).y, hr = a.baseline.toUv({f.right.x - x0, f.right.y}).y;
+    if (a.baseline.rmsPx > 0 && std::abs(hl) < far && std::abs(hr) < far) return true;
+    // (there the blur also closes the narrow wedge between the drop and the surface: the round drop then seems to end some
+    // pixels above a surface that is seen, straight, on both sides)
+    if (qEnvironmentVariableIsSet("LIBREDROP_DEBUG")) qDebug("flat or film: %.1f, %.2f %.2f px above, below %.1f, in front %d, rms %.2f, one side %d, mirror %d", m->mean(), hl, hr, f.below, f.inFront, a.baseline.rmsPx, a.baseline.oneSide, a.baseline.reflection);
+    if (m->mean() > 150 && (a.baseline.reflection || a.baseline.rmsPx > 0) && a.baseline.rmsPx < 0.4 && !a.baseline.oneSide && !(f.below > 0) && std::min(hl, hr) > -1 &&
+        std::max(hl, hr) < 3 + a.edgeWidthPx)
+        return true;
+    return std::hypot(l.x + x0 - f.left.x, l.y - f.left.y) < far && std::hypot(r.x + x0 - f.right.x, r.y - f.right.y) < far;
 }
 
 

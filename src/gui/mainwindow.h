@@ -1,6 +1,8 @@
 #pragma once
 // LibreDrop main window: open a video or image, analyse it in the background, look at any frame with what was
 // found in it, choose the drops that count, and see their angle, base width and volume over time.
+#include <functional>
+#include <optional>
 #include <QFutureWatcher>
 #include <QMainWindow>
 #include <QDialog>
@@ -158,6 +160,11 @@ private:                 // widen the side panel so every table column shows
     QString path_;
     bool isImage_ = false;
     ld::VideoInfo info_;
+    bool surfaceIsLine(const std::optional<ld::Scene>& scene) const;   // one straight surface for all that is shown
+    double plusMinus(int id, double t) const;                         // of the angle of that drop at that time (NaN: not known)
+    QStringList landingNotes() const;                                // why there is no angle, and what to do
+    std::function<void(bool)> showVideoRows_;
+    QLabel* landing_ = nullptr;
     ld::VideoResult result_;
     bool haveResult_ = false;
     ld::Units resultUnits_;

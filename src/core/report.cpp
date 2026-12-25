@@ -55,16 +55,34 @@ double slope(const std::vector<double>& t, const std::vector<double>& y) {
 QString tracksCsv(const VideoResult& r, const Units& u, const QList<int>& ids) {
     const QString L = u.lenUnit(), V = u.volUnit();
     QStringList out;
-    out << QStringLiteral("drop,frame,time_s,since_contact_s,needle,ok,angle_deg,yl_left,yl_right,tangent_left,tangent_right,"
-                          "circle,ellipse_left,ellipse_right,height_width,base_%1,height_%1,volume_%2,bond,fit_rms_px,x_%1,checks")
+    out << QStringLiteral("drop,frame,time_s,since_contact_s,needle,ok,angle_deg,uncertainty_deg,yl_left,yl_right,tangent_left,tangent_right,"
+                          "circle,ellipse_left,ellipse_right,height_width,base_%1,height_%1,volume_%2,bond,fit_rms_px,x_%1,checks,landing,landed_s,left_needle_s,gone_s,gone_uncertainty_s,outcome")
                .arg(L, V);
+    // Times and outcome, the same in every line of a drop. A drop without a measured angle has one line, as drop 0.
+    const std::vector<const Landing*> landed = r.landing.all();
+    auto times = [&](std::size_t i) {
+        const Landing& l = *landed[i];
+        const bool soaked = l.kind == Landing::SoakedIn;
+        return QStringList{l.landed() ? QString::number(i + 1) : QString(), l.landed() ? num(l.tLanded, 3) : QString(),
+                           l.landed() && std::isfinite(l.tFree) ? num(l.tFree, 3) : QString(), soaked ? num(l.tEnd, 3) : QString(),
+                           soaked ? num(l.sigma, 3) : QString(), l.id()}.join(QLatin1Char(','));
+    };
+    auto owner = [&](const DropTrack& t) {   // the landing this series belongs to
+        std::size_t best = 0;
+        for (std::size_t i = 1; i < landed.size(); ++i)
+            if (!t.points.empty() && t.points.front().frame >= landed[i]->first) best = i;
+        return best;
+    };
+    for (std::size_t i = 0; i < landed.size(); ++i)
+        if (!landed[i]->id().isEmpty() && std::none_of(r.tracks.begin(), r.tracks.end(), [&](const DropTrack& t) { return owner(t) == i; }))
+            out << QStringLiteral("0") + QString(22, QLatin1Char(',')) + QLatin1Char(',') + times(i);
     for (const DropTrack& t : r.tracks)
         for (const TrackPoint& p : t.points) {
             if (!ids.isEmpty() && !ids.contains(t.id)) break;
             const DropAnalysis& a = p.drop.a;
             auto m = [&](const char* name) { return a.method(QString::fromLatin1(name)); };
             auto side = [&](const char* name, bool left) {
-                const AngleResult* x = m(name);
+                const AngleResult* x = usable(a) ? m(name) : nullptr;   // no number beside an error
                 return x && x->ok ? num(left ? x->left : x->right, 2) : QString();
             };
             QStringList checks;
@@ -72,11 +90,12 @@ QString tracksCsv(const VideoResult& r, const Units& u, const QList<int>& ids) {
             const AngleResult* yl = m("young-laplace");
             out << QStringList{QString::number(t.id), QString::number(p.frame), num(p.t, 4), num(p.t - t.tContact(), 4),
                                p.drop.onNeedle ? "1" : "0", usable(a) ? "1" : "0", num(angleOf(a), 2),
+                               usable(a) ? num(a.angleUncertainty, 2) : QString(),
                                side("young-laplace", true), side("young-laplace", false), side("tangent", true),
                                side("tangent", false), side("circle", true), side("ellipse", true), side("ellipse", false),
                                side("height-width", true), num(u.len(a.baseWidthPx), 4), num(u.len(a.heightPx), 4),
                                num(u.vol(a.volumePx3), 5), num(a.bond, 4), yl && yl->ok ? num(yl->rmsPx, 2) : QString(),
-                               num(u.len(p.drop.xc), 3), checks.join(QLatin1Char(';'))}
+                               num(u.len(p.drop.xc), 3), checks.join(QLatin1Char(';')), times(owner(t))}
                        .join(QLatin1Char(','));
         }
     return out.join(QLatin1Char('\n')) + QLatin1Char('\n');
@@ -148,6 +167,7 @@ bool readTracksCsv(const QString& text, SeriesSet* out, QString* error) {
         const QStringList f = lines[li].trimmed().split(QLatin1Char(','));
         if (f.size() < head.size() - 1) continue;
         const int id = f[cDrop].toInt();
+        if (id < 1) continue;   // (a recording without a measured drop: times and outcome only)
         auto it = std::find_if(s.drops.begin(), s.drops.end(), [&](const DropSeries& d) { return d.id == id; });
         if (it == s.drops.end()) {
             s.drops.push_back({});
@@ -237,7 +257,7 @@ PlotGeometry drawSeries(QPainter& p, const QRect& area, const SeriesSet& r, cons
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     p.fillRect(area, st.background);
-    const QString volUnit = r.volUnit == QLatin1String("uL") ? QStringLiteral("µL") : r.volUnit;
+    const QString volUnit = r.volUnit == QLatin1String("uL") ? QStringLiteral("µL") : QStringLiteral("px³");
     struct Panel {
         QString title;
         std::vector<double> DropSeries::*v;
@@ -294,7 +314,8 @@ PlotGeometry drawSeries(QPainter& p, const QRect& area, const SeriesSet& r, cons
             p.setPen(st.grid);
             if (v > lo + 0.5 * step && v < hi - 0.5 * step) p.drawLine(box.left() + 1, y, box.right() - 1, y);
             p.setPen(st.text);
-            p.drawText(QRect(area.left(), y - lh / 2, left - 6, lh), Qt::AlignRight | Qt::AlignVCenter, QString::number(v, 'g', 4));
+            if (box.height() * step / (hi - lo) >= 0.8 * lh || v < lo + 0.5 * step || v > hi - 0.5 * step)   // (low panels: the two ends only)
+                p.drawText(QRect(area.left(), y - lh / 2, left - 6, lh), Qt::AlignRight | Qt::AlignVCenter, QString::number(v, 'g', 4));
         }
         for (double t = std::ceil(tMin / tStep - 1e-9) * tStep; t <= tMax + 1e-9 * tStep; t += tStep) {   // x ticks
             const int x = box.left() + int(std::lround(box.width() * (t - tMin) / (tMax - tMin)));
@@ -436,7 +457,14 @@ Soaking soak(const DropSeries& d, const SoakOptions& o) {
     const double frame = n > 1 ? (d.t.back() - d.t.front()) / double(n - 1) : 0.1;
     if (std::isfinite(o.videoEnd) && std::isfinite(vLast) && d.t.back() < o.videoEnd - 3 * frame && vLast < 0.3 * vStart)
         k.absorbedAfter = tLast - t0;
+    if (std::isfinite(o.soakedIn)) k.absorbedAfter = o.soakedIn;   // (the last angles come before the drop is gone)
     return k;
+}
+
+SoakOptions soakOptionsOf(SoakOptions o, const VideoResult& r, int id) {
+    const std::vector<const Landing*> all = r.landing.all();
+    if (id >= 1 && id <= int(all.size()) && all[std::size_t(id - 1)]->kind == Landing::SoakedIn) o.soakedIn = all[std::size_t(id - 1)]->duration();
+    return o;
 }
 
 }  // namespace ld

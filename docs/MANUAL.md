@@ -3,11 +3,11 @@
 LibreDrop measures contact angles and drop shapes from a backlit side view of a drop, as seen by the lab's Ossila
 contact angle goniometer. It records the drop from the camera and finds the surface and every drop by itself, in
 every frame of the video. It was written for battery separators, where the drop spreads and
-soaks in, so it works with videos rather than single pictures.
+soaks in, so it works with videos; single pictures can be opened too.
 
 What you get for each drop: the contact angle (left, right and a fit of the whole outline), base width, height and
-volume against time, and for soaking samples the angle at fixed times, the sorptivity and when the drop was
-absorbed.
+volume against time, and for soaking samples the angle at fixed times, the sorptivity (how fast liquid is taken up)
+and how long the drop took to soak in. If the picture does not allow an angle, LibreDrop gives none and says why.
 
 ## 1. Installing
 
@@ -15,7 +15,7 @@ Download the installer for your computer from the releases page:
 <https://github.com/ohlincha/libredrop/releases>
 
 - **Debian / Ubuntu**: download the `.deb` file, then in a terminal in the download folder:
-  `sudo apt install ./libredrop_…deb` (the full file name, e.g. `libredrop_0.2.9_amd64.deb`).
+  `sudo apt install ./libredrop_…deb` (the full file name, e.g. `libredrop_0.3.0_amd64.deb`).
 - **Windows**: run the `.exe` installer. **macOS**: open the `.dmg` and drag LibreDrop to Applications.
 
 Everything, including recording from the camera, works on all three. ffmpeg comes along: the Windows installer
@@ -39,7 +39,9 @@ while recording or analysing); sign in again and everything is as you left it. *
 goniometer and when; *File ▸ Ask who is measuring* switches the sign-in off for a single-user computer.
 
 Start **LibreDrop** from the applications menu. To try it without the instrument, choose
-**Help ▸ Open example (water on glass)**: a short recording of a water drop on glass opens and is analysed.
+**Help ▸ Open example (water on glass)**: a short recording of a water drop on glass opens and is
+analysed. The drop touches the glass at 2.8 s and spreads: 63° just after the needle has left it, 20° eleven seconds
+later, while the base grows from 2.5 to 3.7 mm. This surface is found from the drop's reflection in the glass.
 
 ![The main window with the example recording analysed](manual-main.png)
 
@@ -48,9 +50,9 @@ Start **LibreDrop** from the applications menu. To try it without the instrument
 | **Instrument menu** (top left) | *Files only*, the camera, or the **Simulator**. The camera used last is selected again when it is plugged in. |
 | **Image** (left) | The frame shown, with the surface (dashed line), each drop's outline, contact points, tangents and angle. Wheel: zoom; drag: move; click a drop: zoom to it; double-click: whole frame. |
 | **Play bar** (bottom left) | Play/pause (Space), speed, and the slider to step through the video. |
-| **Measurement** (top right) | Scale (px/mm), liquid, which frames to measure, soaking times and evaporation. **Measure…** opens the camera, **Analyse** measures the open recording again. |
+| **Measurement** (top right) | Scale (px/mm), liquid, which frames to measure, soaking times and evaporation; below the buttons, in one sentence, when the drop landed and what became of it. **Measure…** opens the camera, **Analyse** measures the open recording again. |
 | **Shape / Soaking tabs** | The table of drops (section 4) and the soaking results (section 5). |
-| **Checks** (below the table) | Warnings about the image: focus, tilt, drop too small, needle in the drop, … |
+| **Checks** (below the table) | Remarks on the image: focus, tilt, drop too small, needle in the drop, … or the reason why there is no angle, and what to do. |
 | **Plot** (bottom right) | Angle, base width and volume against time. Click it to jump to that time. |
 | **Status bar** | What the analysis found, or what went wrong. |
 
@@ -65,15 +67,17 @@ analysing recordings). Then open **File ▸ Measure with the camera…** (Ctrl+M
 ![The settings in the Measure window (here with the simulator as camera)](manual-measure.png)
 
 1. **Camera.** The one chosen in the main window (a camera plugged in later appears when its menu is opened); with
-   the simulator, choose what it shows. *Size and rate*: 640 × 480 (the camera says 120 fps; it delivers about 99) for liquids that soak in within a second or two,
-   otherwise the larger size. The goniometer camera gets the goniometer settings; exposure 3.9 ms is right with the
+   the simulator, choose what it shows. *Size and rate*: 640 × 480 (the camera says 120 fps; it delivers about 99) for
+   liquids that soak in within a second or two, otherwise 1920 × 1080. The goniometer camera gets the goniometer settings; exposure 3.9 ms is right with the
    backlight on. If the image is too dark, raise the *Exposure*; the window warns about a black or white image.
 2. **Scale.** Enter the needle's **outer diameter** under *Needle Ø* (once; the lab's needle is **0.4745 mm**).
    LibreDrop measures the needle's width in the live image whenever it comes down from the top edge and shows
    the scale it gives (*Scale: … px/mm from the needle*); it is stored with each recording. When you open a
    recording, the scale is measured from its needle again. Set *Needle Ø* to 0 to type a scale by hand instead.
 3. **Find drops in the live image** (tick box): shows the surface, the outline and the angle while you set up.
-   Useful to check the focus and the stage before the drop goes on.
+   Useful to check the focus and the stage before the drop goes on. With or without it, the window says what to put
+   right before you record, for example "The drop will not reach the sample: raise the sample by about 2 mm." or "The
+   needle is tilted by 4°: straighten it." It says nothing when it cannot tell. Enter the *Volume* for a better estimate.
 4. **Sample details, before recording.** Fill in *Sample* (e.g. sheet-A), *Side*, *Direction* (MD or CD for paper),
    *Liquid* and *Volume*; tick *Control or reference sample* for glass or PTFE. Add a *Note* if useful.
 5. **File name.** Leave it empty: the name is made from liquid, sample, side and direction, and the date and time
@@ -96,16 +100,20 @@ analysed straight away.
    work too. The analysis starts by itself; the status bar shows its progress. *Analyse* runs it again (for
    example after changing the scale or the liquid); while it runs, the button reads *Cancel*.
 2. **Check the scale and liquid** in *Measurement*. The liquid (water, DMC, DEC, PC or custom) sets density and
-   surface tension for the shape fit. *Frames*: "all", or 1 in n to make long videos faster.
+   surface tension for the shape fit. *Frames measured*: "all", or 1 in n to make long videos faster.
 3. **Read the table** (*Shape* tab). One line per drop, with the time it touched the surface (*Contact*), then two
    rows:
    - **release**: just after the needle has left the drop (median of the first 5 frames after);
    - **end**: at the end of the recording (median of the last 5 frames).
-   *Angle* is the Young–Laplace fit of the whole outline: **the contact angle to use**. *Left* and *Right* are the
-   tangents at each contact point, as a check. A drop marked *on needle* never came free of the needle.
+
+   *Angle* is the Young–Laplace fit of the whole outline (the shape of a drop under gravity): **the contact angle to
+   use**. Its **±** is the uncertainty of the measurement: how well the baseline is known, how far the methods and the
+   two sides differ, and the blur. In drawn pictures of known angle the true angle lay within ± in about 3 of 4 and
+   within twice ± in 19 of 20. The spread between drops on a real sample comes on top of it. *Left* and *Right* are
+   the tangents at each contact point, as a check. A drop marked *on needle* never came free of the needle.
    Hover over the end row for the rates of change.
 4. **Look at the plot and the images.** Step through the video with the slider or play it; click the plot to jump
-   to a time. Check that the outline follows the drop and the surface line is on the surface. If it is not, tick
+   to a time. Check that the outline follows the drop only, not the needle, and that the surface line is on the surface. If it is not, tick
    *Baseline: set by hand* and drag the two ends of the blue line onto the surface (drag the line itself to move
    it up or down): every drop and frame of this recording is then measured from that line, and LibreDrop keeps it
    for the recording. Untick to go back to the automatic surface. Tick
@@ -120,17 +128,28 @@ for keeping or sending.
 
 ## 5. Soaking measurements on separators
 
-For porous samples where the drop soaks in. Work in this order.
+For porous samples where the drop soaks in.
+
+**Films that absorb quickly**
+
+- One drop per fresh piece: where a drop has been, the film is wet and takes up the next one differently.
+- Lay the film flat and fix its ends; a curled film hides the contact points.
+- Camera level with the film. Seen from above, the film's rear edge covers the contact points, and flat drops cannot be
+  measured. Seen level, drops are measured down to about 9°.
+- Needle just above the film, so that the hanging drop touches it before it lets go: no fall, no splash. The
+  Measure window says when the sample is too low (section 3).
+- If the camera has a mode with more frames per second, use it. At 30 frames/s, a drop that is gone within three
+  frames gives only a limit ("Soaked in faster than 0.1 s"); that is a valid result, but has no angle.
+- Start recording before the drop touches.
 
 **Before you start**
 
-1. **Scale**: *Needle Ø* set to the needle's outer diameter (the lab's needle: 0.4745 mm); LibreDrop measures
-   the needle in every recording.
+1. **Scale**: *Needle Ø* is set (section 3).
 2. **Liquid**: choose it in the main window; the same bottle for the whole series. Note the room temperature and
    humidity (LibreDrop stores them with each recording if a USB sensor is plugged in).
 3. **Sample**: cut a strip and mount it **flat**, for example taped to a glass slide at its ends, with a **straight,
    clean edge towards the camera**; the drop goes on near that edge. A curled or frayed edge makes the surface
-   harder to find (see the post-it in section 7). Fill in sample, side and direction in the Measure window.
+   harder to find. Fill in sample, side and direction in the Measure window.
 
 **Glass first**, once per liquid and day: record a drop of the same liquid on a clean glass slide, for about as
 long as you will record the samples. Open it, let it analyse, then go to the **Soaking** tab and press
@@ -141,26 +160,27 @@ soaking. It is kept for that liquid. The Soaking tab tells you (in amber) when t
 
 1. Dispense the **same volume** every time (for example 2–5 µL; note it in *Volume*). Let it hang from the needle.
 2. Lower the needle until the drop touches the sample, then lift it straight away; the needle must not touch the
-   sample. Press **Record** as the drop touches; the video starts 2 s earlier, so a late press is fine.
+   sample. Press **Record** as the drop touches.
 3. Record until the drop has soaked in, or for a fixed time (for example 60 s; *Stop* after that time).
-   Use 640 × 480 (about 99 fps) when the liquid soaks in within a second or two, 1920 × 1080 otherwise.
 4. Put the next drop on a **fresh spot** (at least 5 mm from the wet area) or a new piece. Measure **3 drops or
    more** per sample, on both sides and both directions (MD and CD) if they may differ.
 
 **Does a drop count?** Open the recording and check: the outline follows the drop and the surface line lies on
 the sample; the drop is not marked *on needle*; the Young–Laplace fit residual (*fit … px rms* in the image) is
-small (below about 1 px for a clean edge); for the sorptivity, R² ≥ 0.9. Untick drops that fail and say so.
+small (below about 1 px for a clean edge); for the sorptivity, R² ≥ 0.9. Untick drops that fail and say so in the
+report.
 
-4. **Read the Soaking tab** for each recording:
+**The Soaking tab** of each recording:
 
-![The Soaking tab (the post-it of section 7)](manual-soaking.png)
+![The Soaking tab, with a simulated drop on a flat separator](manual-soaking.png)
 
 | Column | Meaning |
 |---|---|
-| **θ at 0.1 s, 1 s, 10 s** | Contact angle at these times after contact. Change the times under *Measurement ▸ Soaking*. "—" means the drop was still on the needle then, or already gone. |
+| **θ at 0.1 s, 1 s, 10 s** | Contact angle at these times after contact. Change the times under *Measurement ▸ Soaking*. |
 | **Sorptivity** (mm/√s) | How fast the sample takes up liquid: absorbed volume = S · contact area · √t. On glass it should come out about 0. |
-| **R²** | How well the drop follows that law (1 = exactly). Low values: treat S with care. |
-| **Absorbed after** (s) | Time from contact until the drop disappeared; empty if it was still there at the end. |
+| **R² of the √t fit** | How well the drop follows that law (1 = exactly). Low values: treat S with care. |
+| **Soaked in after** (s) | From the moment the drop has left the needle until it is gone, for each drop, as in the sentence above the table; *< 0.1*: faster than the camera shows; *not gone*: still there at the end, or the sample moved. |
+| *gone* or — | *gone* (in an angle's column): the drop had soaked in before that time. —: there was a drop, but no value could be measured (it was still on the needle, for instance). |
 
 The sorptivity depends on the scale: compare only samples measured at the same scale (camera size).
 
@@ -176,7 +196,7 @@ The sorptivity depends on the scale: compare only samples measured at the same s
 | Number of drops n (and of sample pieces) | the ticked drops |
 | Contact angle at fixed times after contact, mean ± SD | Soaking tab (*θ at …*), or Compare samples |
 | Sorptivity S, mean ± SD, and its R² | Soaking tab, or Compare samples |
-| Absorption time | Soaking tab (*Absorbed after*) |
+| Soaking time | Soaking tab (*Soaked in after*) |
 | Evaporation correction used | Soaking tab (it names the glass reference used) |
 | Method | e.g. "contact angles from Young–Laplace fits to the whole drop outline (LibreDrop); sorptivity from V(t) = V₀ − S ∫ A d√t, corrected for evaporation" |
 
@@ -185,59 +205,37 @@ that count, **Analyse**, then **Export CSV…**: one row per drop, then a *sampl
 sample; paste these into your table. For figures, *File ▸ Export plot (PNG)…* saves the angle, base width and
 volume against time, or plot the per-frame CSV (*Export table*) in Origin, Excel or Python.
 
-**Worked example** (one drop of water on a 3M post-it, recorded without special care, see section 7):
+**Worked example** (the simulated drop of water on a flat separator in the picture of section 5; *Simulator* data, so
+that you can make the same recording):
 
 | | Value |
 |---|---|
-| θ at 1 s / 10 s after contact | 101° / 91° |
-| Sorptivity S | 0.117 mm/√s (R² 0.93) |
-| Volume above the paper | about 9 µL at contact, about 2.5 µL after 70 s |
-| Absorption time | > 70 s (still there at the end of the recording) |
+| θ at 1 s / 10 s after contact | 107° / 59° |
+| Sorptivity S | 0.284 mm/√s (R² 0.990) |
+| Soaking time | > 13 s (still there at the end of the recording) |
 | n | 1 drop (a report needs 3 or more) |
-| Scale | from the needle (0.4745 mm), about 90 px/mm |
-| Temperature, RH | not recorded (made before LibreDrop stored them) |
-| Evaporation correction | none (no glass reference that day) |
+| Scale | from the needle (0.4745 mm), 94 px/mm |
+| Evaporation correction | none (no glass reference) |
 
-The angle at 0.1 s (94°) is left out: the drop still wobbles just after landing, which the fit residual shows. A
-proper report would give mean ± SD of three or more drops on fresh spots, with the glass reference applied.
+There is no angle at 0.1 s: the drop was still on the needle (it left it 0.28 s after contact). A proper report would
+give mean ± SD of three or more drops on fresh spots, with temperature and humidity and the glass reference applied.
 
 ## 7. Real examples (recorded without special care)
 
-These are recordings from the lab's goniometer, made quickly and without any preparation: no cleaning, no
-levelling, the sample just put on the stage. LibreDrop found the surface and the drops by itself in every frame,
-and the scale from the needle (about 90 px/mm).
+These are pictures from the lab's goniometer, made quickly: no cleaning, no levelling, the sample just put on the
+stage. LibreDrop found the surface and the drops by itself.
 
-**Water on a glass slide.** The drop lands at 14.4 s and spreads: 53° at release, 36° after five seconds; the base
-grows from 4.6 to 5.3 mm. The surface is found from the drop's reflection in the glass.
+**Water on Scotch tape**, three drops in one picture: 88.4 ± 1.5° and 59.5 ± 1.7° for the two larger drops, each measured
+on its own. The one on the left is only 0.1 mm high and out of focus: its 22° is marked as inaccurate, so untick it.
 
-![Water on glass: the drop with its fitted outline](manual-real-glass-drop.png)
+![Three drops of water on tape in one picture](manual-real-tape.png)
 
-![Water on glass: the table and the angle, base width and volume against time](manual-real-glass.png)
+**Water on a 3M post-it** (paper: opaque, curled, with a raised fibrous ridge and a lifted edge). There is no
+reflection, and the paper's edge is not straight, so the baseline goes through the drop's own two contact points:
+90.1 ± 1.6°. The remarks below the table say what makes it less certain: a tilted baseline, a blurred edge, two sides
+that differ by 3°.
 
-**Water on Scotch tape** (a single picture with three drops): 88° and 60° for the two drops, each measured on
-its own; the small one on the left is flagged as too small for an accurate angle.
-
-![Three drops of water on tape in one picture](manual-real-tape-drop.png)
-
-![Their table](manual-real-tape.png)
-
-**Water on a 3M post-it** (paper: opaque, curled, with a raised fibrous ridge and a lifted edge — about the
-worst sample there is). There is no reflection, so the surface is the paper's own edge, and each drop gets its own
-baseline next to it. On the first drop the angle falls from 116° to 64° within 20 s as the paper takes the water
-up, and the base widens from 2.5 to 3.9 mm (the tangents, *Left* and *Right*, are unreliable on this frayed edge;
-use *Angle*):
-
-![A drop on a curled post-it](manual-real-postitA-drop.png)
-
-![Its table and plot](manual-real-postitA.png)
-
-A second drop, recorded for 90 s, soaks in: the angle falls from 113° to about 30°, the base first spreads and
-then stays put, and the volume above the paper falls from about 9 to about 2.5 µL. The Soaking tab gives the angle
-at 0.1, 1 and 10 s after contact (94°, 101°, 91°) and the sorptivity, 0.117 mm/√s (R² 0.93).
-
-![The second post-it drop](manual-real-postitB-drop.png)
-
-![Its Soaking tab and plot](manual-real-postitB.png)
+![A drop on a curled post-it](manual-real-postit.png)
 
 ## 8. Projects and comparing samples
 
@@ -252,7 +250,7 @@ time.
 of the ticked drops). The sample name comes from the file name without date, time and repeat number;
 double-click it to change it. *Export CSV…* writes every drop and the per-sample means.
 
-![Compare samples: water on glass and two drops on the post-it (section 7), averaged per sample](manual-compare.png)
+![Compare samples: simulated drops, one on glass and two on a sheet, averaged per sample](manual-compare.png)
 
 ## 9. Practising with the simulator
 
@@ -269,12 +267,11 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 - **Backlight on, lens cap off.** The drop must be a dark shape on a bright background.
 - **Focus on the drop.** A soft edge gives a warning ("The drop's edge is blurred") and less accurate angles.
 - **Level the stage.** The checks report a tilted baseline.
-- **Separators: mount them flat**, e.g. taped on a glass slide, with a **clean, straight cut edge towards the
-  camera**. Frayed fibres, waves or a lifted edge make the surface line hard to find.
+- **Nothing else dark** beside the drop: a holder that hides a contact point leaves no angle.
 - **Leave space**: the drop must not touch the image edge, and should be well over 150 px wide (zoom in or use a
   larger drop).
-- **Withdraw the needle** after the drop is placed; the needle in the drop spoils the angle.
-- Record for as long on glass as on the samples, and record the glass reference on the same day.
+- **Withdraw the needle** after the drop is placed: a needle in the drop pulls it out of shape. Let it hang straight.
+- Record the glass reference on the same day, for as long as the samples.
 
 ## 11. Troubleshooting
 
@@ -284,12 +281,15 @@ The simulator draws every frame, which is slow on a busy computer. Choose the **
 | **No camera found** | Plug the camera in and open the menu at the top left again. Windows and macOS: is another program (another camera program, a video call) using the camera? macOS: allow LibreDrop in System Settings ▸ Privacy & Security ▸ Camera. |
 | The camera runs slower than its rate | The exposure is longer than one frame: shorten it. The real frame times are recorded, so results are not affected. |
 | **"no drop on a surface"** / **"surface not found"** | The surface must be visible as a straight edge across the image (or, on glass, the drop's reflection). Check backlight and focus; mount the sample flat with a straight edge. Or set the baseline by hand (*Baseline: set by hand*). |
-| Angle looks wrong | Step to the frame and look: does the outline follow the drop, is the dashed line on the surface? If not, set the baseline by hand. Read the checks below the table. Untick drops that are not real. |
+| **"No drop on the surface: soaked in or spread out."** | Nothing stands on the sample in this frame. If you see a drop, set the baseline by hand. |
+| No angle, "The contact points are hidden" | On a film that is curled, tilted or shorter than the picture, the baseline goes through the drop's own two contact points; the angle's ± is larger the worse these are seen, and if the film's edge hides them no angle is given. Set the baseline by hand: drag its two ends to the points where the drop meets the film. |
+| Angle looks wrong | Step to the frame and look: does the outline follow the drop, is the dashed line on the surface? If not, set the baseline by hand. Read the remarks below the table. |
+| Results from versions before 0.3.0 | With a needle that leaned (or a tilted camera), the needle could be taken for a part of the drop, and the angle be 3 to 60° off. The outline then goes round the needle, or the height is far too large. Open the picture or recording again and analyse it. |
 | Sizes in px, no volume | Enter *Needle Ø* (0.4745 mm for the lab's needle) with the needle in view, or type the scale. |
 | **"No needle found"** when setting the scale | The needle must come down from the top edge of the image; move to a frame where it does. |
 | Soaking tab: **no evaporation correction** | Record and analyse a drop on glass, then *Use as glass reference* (section 5). |
 | The table or plot is cut off | Drag the divider between the image and the right-hand panel (or between table and plot) to make it wider. |
 | A video does not open | Recordings from LibreDrop always open; other formats need ffmpeg installed. |
-| Analysis of a long video is slow | Set *Frames* to 1 in 2 or more, and press *Analyse*. |
+| Analysis of a long video is slow | Set *Frames measured* to 1 in 2 or more, and press *Analyse*. |
 
 LibreDrop is free and open source (MIT licence): <https://github.com/ohlincha/libredrop>. Report problems there.

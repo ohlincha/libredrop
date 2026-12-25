@@ -29,6 +29,7 @@ public:
     void editBaseline(const std::optional<ld::Baseline>& start);
     void editBaselineAt(const QPointF& a, const QPointF& b);
     void stopBaselineEdit();
+    void showSurface(bool on) { surfaceShown_ = on; }   // false: a film that is not one straight line
     bool editingBaseline() const { return editBase_; }
     QPointF baselineA() const { return baseA_; }
     QPointF baselineB() const { return baseB_; }
@@ -75,6 +76,7 @@ private:
     void drawBaselineEdit(class QPainter& p);
     void placeBaseline(const std::optional<ld::Baseline>& start);
     int baselineHit(const QPointF& w) const;  // 1/2: a handle, 3: the line, 0: nothing
+    bool surfaceShown_ = true;
     bool editBase_ = false, basePlaced_ = false;
     std::optional<ld::Baseline> baseStart_;
     QPointF baseA_, baseB_, grabA_, grabB_;

@@ -1,4 +1,5 @@
 #include "measurewindow.h"
+#include "core/report.h"
 
 #include "core/video.h"
 
@@ -282,10 +283,15 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     auto* sampleBox = new QGroupBox(tr("Sample"));
     auto* sForm = new QFormLayout(sampleBox);
     sForm->addRow(tr("Sample"), sample_);
-    sForm->addRow(tr("Side"), side_);
-    sForm->addRow(tr("Direction"), direction_);
-    sForm->addRow(tr("Liquid"), liquid_);
-    sForm->addRow(tr("Volume"), volume_);
+    auto pair = [](QWidget* first, const QString& name, QWidget* second) {   // two short fields share a line
+        auto* row = new QHBoxLayout;
+        row->addWidget(first, 1);
+        row->addWidget(new QLabel(name));
+        row->addWidget(second, 1);
+        return row;
+    };
+    sForm->addRow(tr("Side"), pair(side_, tr("Direction"), direction_));
+    sForm->addRow(tr("Liquid"), pair(liquid_, tr("Volume"), volume_));
     sForm->addRow(control_);
     sForm->addRow(tr("Note"), note_);
 
@@ -356,12 +362,16 @@ MeasureWindow::MeasureWindow(MeasureContext ctx, QWidget* parent) : QWidget(pare
     sl->addWidget(recBox);
     sl->addWidget(status_);
     sl->addWidget(readout_);
-    sl->addWidget(help);
     sl->addStretch(1);
     side->setMinimumWidth(340);
 
     auto* split = new QSplitter;
-    split->addWidget(view_);
+    auto* left = new QWidget;   // the picture, and below it (where there is width) how to measure
+    auto* ll = new QVBoxLayout(left);
+    ll->setContentsMargins(0, 0, 0, 0);
+    ll->addWidget(view_, 1);
+    ll->addWidget(help);
+    split->addWidget(left);
     split->addWidget(side);
     split->setStretchFactor(0, 1);
     auto* lay = new QHBoxLayout(this);
@@ -511,6 +521,7 @@ void MeasureWindow::cameraChosen() {
     stopCamera();
     ++source_;                                            // a preview still being worked out belongs to the old one,
     needleSeen_.clear(), needlePx_ = 0;                   // as do the scale from its needle and the readings
+    hint_ = {};
     lastImage_ = {};
     readout_->clear();
     camSettings_->hide();
@@ -606,7 +617,13 @@ void MeasureWindow::frameReady() {
     const bool measureNeedle = needle_->value() > 0 && (!needleClock_.isValid() || needleClock_.elapsed() > 1000);
     if (measureNeedle) needleClock_.start();
     previewSource_ = source_;
-    preview_.setFuture(QtConcurrent::run([f = std::move(f), analyse, opts, scale, measureNeedle]() {
+    const bool lookSetup = !recording_ && (!setupClock_.isValid() || setupClock_.elapsed() >= 500);
+    if (lookSetup) setupClock_.start();
+    const double needleMm = needle_->value(), volume = volume_->value();
+    double density = 0, tension = 0;   // (no liquid named: water's)
+    if (const QString l = liquid_->currentText().trimmed(); !l.isEmpty() && !(ctx_.liquidValues && ctx_.liquidValues(l, &density, &tension)))
+        density = tension = -1;
+    preview_.setFuture(QtConcurrent::run([f = std::move(f), analyse, opts, scale, measureNeedle, lookSetup, needleMm, volume, density, tension]() {
         Preview p;
         p.image = QImage::fromData(f.jpeg, "JPEG").convertToFormat(QImage::Format_Grayscale8);
         if (p.image.isNull()) return p;
@@ -617,6 +634,10 @@ void MeasureWindow::frameReady() {
             for (int x = 0; x < g.w; x += 4) s += g.at(x, y), ++n;
         p.mean = n ? s / n : 0;
         if (measureNeedle && p.mean > 15) p.needlePx = needleWidthPx(g, g.h / 2);
+        if (lookSetup) {
+            const ld::SetupView v = ld::lookAtSetup(g);
+            p.setup = ld::setupHint(v, needleMm > 0 ? v.width / needleMm : scale, volume, density, tension);
+        }
         if (analyse && p.mean > 15) {
             ld::SceneOptions o = opts ? opts(g.w) : ld::SceneOptions{};
             if (scale > 0) o.drop.pxPerMm = scale;
@@ -657,7 +678,7 @@ void MeasureWindow::previewDone() {
                 const ld::DropAnalysis& a = p.scene->drops[i].a;
                 const ld::AngleResult* m = a.method(QStringLiteral("young-laplace"));
                 if (!m || !m->ok) m = a.method(QStringLiteral("tangent"));
-                if (m && m->ok)
+                if (m && m->ok && ld::usable(a))
                     lines << tr("Drop %1: θ %2° left, %3° right").arg(i + 1).arg(m->left, 0, 'f', 1).arg(m->right, 0, 'f', 1);
             }
             if (p.scene->ok && p.scene->drops.empty()) lines << tr("Surface found; no drop yet");
@@ -665,12 +686,15 @@ void MeasureWindow::previewDone() {
         }
         readout_->setText(lines.join(QStringLiteral("<br>")));
         if (!recording_) {
+            if (!hintClock_.isValid()) hintClock_.start();
+            if (p.setup) hint_.update(*p.setup, hintClock_.elapsed());
             QString warn;
             if (p.mean < 15) warn = tr("The image is black: turn the backlight on, remove the lens cap or raise the exposure.");
             else if (p.mean > 245) warn = tr("The image is white: lower the exposure.");
             const double frameMs = thread_ && thread_->mode().fps > 0 ? 1000 / thread_->mode().fps : 1e9;
             if (warn.isEmpty() && exposure_->value() > frameMs)
                 warn = tr("The exposure (%1 ms) is longer than a frame (%2 ms): the camera will slow down.").arg(exposure_->value()).arg(frameMs, 0, 'f', 1);
+            if (warn.isEmpty()) warn = hint_.shown();
             status_->setText(warn.isEmpty() ? tr("Live: %1").arg(mode_->currentText()) : warn);
             status_->setProperty("state", warn.isEmpty() ? "" : "todo");
             status_->style()->polish(status_);
@@ -729,6 +753,7 @@ void MeasureWindow::record() {
     }
 
     recording_ = true;
+    hint_ = {};
     if (ctx_.recording) ctx_.recording(true);
     recCamera_ = thread_->cameraName();
     for (QWidget* w : std::initializer_list<QWidget*>{camera_, mode_, sample_, side_, direction_, liquid_, volume_, control_, note_, maxSeconds_, folderButton_, name_})

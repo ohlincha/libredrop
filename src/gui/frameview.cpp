@@ -325,7 +325,7 @@ void FrameView::paintEvent(QPaintEvent*) {
     QFont f = font();
     f.setBold(true);
     p.setFont(f);
-    if (!editBase_) {   // (set by hand: the blue line is the surface)
+    if (!editBase_ && surfaceShown_) {   // (set by hand: the blue line is the surface)
     p.setPen(QPen(QColor(255, 200, 0), 1.2, Qt::DashLine));
     p.drawLine(map(0, bl.p0.y - tn * bl.p0.x), map(image_.width() - 1, bl.p0.y + tn * (image_.width() - 1 - bl.p0.x)));
     {   // surface label at the left edge of the view
@@ -391,7 +391,8 @@ void FrameView::paintEvent(QPaintEvent*) {
             const ld::AngleResult* yl = d.a.method(QStringLiteral("young-laplace"));
             QString label = (id > 0 ? QStringLiteral("%1: ").arg(id) : QString()) +
                             (std::isfinite(ang) ? QStringLiteral("%1°").arg(ang, 0, 'f', 1) : tr("—"));
-            if (yl && yl->ok && s > 0.6) label += tr("   fit %1 px rms").arg(yl->rmsPx, 0, 'f', 2);
+            if (std::isfinite(ang) && std::isfinite(d.a.angleUncertainty)) label += QStringLiteral(" ± %1°").arg(d.a.angleUncertainty, 0, 'f', 1);
+            if (std::isfinite(ang) && yl && yl->ok && s > 0.6) label += tr("   fit %1 px rms").arg(yl->rmsPx, 0, 'f', 2);
             const QPointF at = map(d.xc, topY) - QPointF(0, 10);
             const QRectF box(at.x() - 150, at.y() - 20, 300, 20);
             p.setPen(Qt::NoPen);

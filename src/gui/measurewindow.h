@@ -19,6 +19,7 @@
 #include <optional>
 
 #include "core/camera.h"
+#include "core/landing.h"
 #include "core/recorder.h"
 #include "core/scene.h"
 
@@ -88,6 +89,7 @@ struct MeasureContext {
     std::function<QString()> recordingsDir;                          // the project's recordings/ ("" without a project)
     std::function<QStringList()> samples;                            // sample names in the project
     QStringList liquids;                                             // names for the liquid list
+    std::function<bool(const QString& liquid, double* density, double* tension)> liquidValues;   // kg/m³, mN/m; false: not known
     std::function<void(const QString& path, bool open)> recorded;    // add to the project; open and analyse
     std::function<bool(double* t, double* h, QString* sensor)> conditions;          // room °C, %RH (USB sensor)
     // without a project: the folder recordings go to unless the user chose one (<data>/<user>/<date>), and the
@@ -158,6 +160,8 @@ private:
     double needlePx_ = 0;                                 // the needle's width in the live image (median of the last few)
     std::vector<double> needleSeen_;
     QElapsedTimer needleClock_;
+    QElapsedTimer setupClock_, hintClock_;
+    ld::SteadyHint hint_;                                 // needle and sample before recording
     double liveScale() const;                             // px/mm from the needle, else the kept/built-in one
     void showScale();
 
@@ -170,6 +174,7 @@ private:
         std::optional<ld::Scene> scene;
         double mean = 0;
         double needlePx = std::nan("");               // measured in this frame (about once a second)
+        std::optional<QString> setup;                 // what to change before recording (twice a second; empty: nothing)
     };
     QFutureWatcher<Preview> preview_;
     bool previewWanted_ = false;

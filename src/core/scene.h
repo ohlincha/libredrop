@@ -37,6 +37,7 @@ struct SceneDrop {
     int x0 = 0, x1 = 0;          // columns of the cut-out (image coordinates)
     double xc = 0;               // centre of the drop's columns (image x)
     double width = 0;            // width of the drop's columns (px)
+    bool belowNeedle = false;    // the needle's end is above it (not known in a video's frames)
     bool onNeedle = false;       // the blob reaches the top of the image (needle touching the drop)
     DropAnalysis a;              // in cut-out coordinates; add x0 to x for image coordinates
 };
@@ -58,6 +59,8 @@ struct Scene {
     int surfaceVotes = 0;                // corner points on the surface
     std::vector<std::pair<Pt, double>> surfaceCorners;   // those points and their weights (for combining frames)
     std::vector<SceneDrop> drops;        // left to right
+    bool noDrop = false;                 // needle and sample are seen, and there is no drop on the sample
+    QString doubt;                       // something may be a drop, but cannot be measured: why
 };
 
 Scene analyzeScene(const GrayImage& im, const SceneOptions& opt = {});

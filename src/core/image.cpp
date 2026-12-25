@@ -92,6 +92,7 @@ GrayImage renderDrop(const SynthDrop& d) {
     const Profile p = sessile(d.bond, d.thetaDeg * M_PI / 180, 0.001);
     const double b = d.apexRadiusPx, H = p.Z.back() * b;
     const double t = d.tiltDeg * M_PI / 180, ct = std::cos(t), st = std::sin(t);
+    const double cn = std::cos(d.needleTiltDeg * M_PI / 180), sn = std::sin(d.needleTiltDeg * M_PI / 180);
     constexpr int ss = 4;                                   // 4×4 supersampling
     GrayImage im(d.width, d.height);
     for (int y = 0; y < d.height; ++y)
@@ -107,7 +108,11 @@ GrayImage renderDrop(const SynthDrop& d) {
                         double xr;
                         if (p.atDepth((H - v) / b, &xr) && std::abs(u) <= xr * b) dark = true;
                     }
-                    if (!dark && d.needle && std::abs(u) <= d.needleWidthPx / 2 && v >= H + d.needleGapPx) dark = true;
+                    if (!dark && d.needle) {
+                        const double up = v - H - d.needleGapPx, side = u - d.needleOffsetPx;   // from the lowest point
+                        const double along = up * cn + side * sn - d.needleDropletPx, off = side * cn - up * sn - d.needleBendPx * along * along / 9e4;
+                        dark = (std::abs(off) <= d.needleWidthPx / 2 && along >= 0) || std::hypot(side, up - d.needleDropletPx) < d.needleDropletPx;
+                    }
                     darkN += dark;
                 }
             const double f = double(darkN) / (ss * ss);

@@ -1,5 +1,9 @@
 #include "scene.h"
 
+#include "film.h"
+#include "landing.h"
+#include "report.h"
+
 #include <cstdio>
 #include <deque>
 
@@ -369,7 +373,9 @@ std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
     return bl;
 }
 
-Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
+namespace {
+
+Scene flatScene(const GrayImage& im, const SceneOptions& opt) {
     Scene s;
     if (im.w < 50 || im.h < 50) {
         s.error = QStringLiteral("image too small");
@@ -587,8 +593,15 @@ Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
             int yTop = im.h;
             while (x < im.w && riseAt(x) > 1.5) rise = std::max(rise, riseAt(x)), yTop = std::min(yTop, top[std::size_t(x)]), ++x;
             int x1 = x - 1;
-            // (the sample's own bumps and fibres are low: a drop must stand clearly up)
-            if (rise < std::max(opt.minHeightPx, 0.02 * im.h) || x1 - x0 + 1 < std::max(opt.minWidthPx, 0.04 * im.w) || x0 == 0 ||
+            // (the sample's own bumps and fibres are low: a drop must stand clearly up. On a surface that has none, a lower one is seen)
+            double lowest = 0.02 * im.h;
+            if (rise < lowest && rise >= 4.5) {
+                int uneven = 0, beside = 0;
+                for (int k = 0; k < im.w; ++k)
+                    if (k < x0 - 3 || k > x1 + 3) ++beside, uneven += std::abs(riseAt(k)) > 1.2;
+                if (beside > im.w / 4 && uneven < beside / 50) lowest = 4.5;
+            }
+            if (rise < std::max(opt.minHeightPx, lowest) || x1 - x0 + 1 < std::max(opt.minWidthPx, 0.04 * im.w) || x0 == 0 ||
                 x1 == im.w - 1)
                 continue;
             const int id = lab[std::size_t(top[std::size_t((x0 + x1) / 2)]) * im.w + (x0 + x1) / 2];
@@ -598,7 +611,8 @@ Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
             if (!bp) continue;
             if (qEnvironmentVariableIsSet("LIBREDROP_DEBUG"))
                 qDebug("joined run %d..%d rise %.1f steep %d domed %d", x0, x1, rise, steepSide(top, ref, x0, x1), domed(top, ref, x0, x1));
-            if (!steepSide(top, ref, x0, x1) || !domed(top, ref, x0, x1)) continue;   // a bulge or ridge of the sample
+            // a bulge or ridge of the sample (one lower than 0.02 h: lowHump looks at its shape)
+            if (rise >= 0.02 * im.h && (!steepSide(top, ref, x0, x1) || !domed(top, ref, x0, x1))) continue;
             int cx0, cx1;
             contactEnds(top, x0, x1, &cx0, &cx1);   // the drop itself, not the sample's crests beside it
             if (cx1 - cx0 + 1 < std::max(opt.minWidthPx, 0.02 * im.w)) continue;
@@ -650,6 +664,7 @@ Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
                 if (!opt.surfaceByHand) base = joinedBase[k];
             }
         DropOptions o = opt.drop;
+        o.baselineByHand = opt.surfaceByHand;
         Baseline bl = base;
         bl.p0 = {bl.p0.x - lo, bl.p0.y};
         o.baseline = bl;
@@ -697,6 +712,102 @@ Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
                                   QStringLiteral("The drop reaches the edge of the image.")});
         s.drops.push_back(std::move(d));
     }
+    return s;
+}
+
+}  // namespace
+
+namespace {
+
+Scene filmScene(const GrayImage& im, const SceneOptions& opt, std::vector<FilmDrop>* doubtful) {
+    Scene s = flatScene(im, opt);
+    if (opt.surfaceByHand || im.w < 50 || im.h < 50 || s.background < 60 || s.background - s.dark < 30) return s;
+    // Drops found by their own outline: they take the place of what was measured on a wrong baseline (a film that is
+    // not flat, shorter than the picture, or lying on glass), and are added where nothing was found.
+    const std::vector<FilmDrop> films = findFilmDrops(im, opt.minWidthPx, doubtful);
+    if (!films.empty() && !s.surface.reflection)   // curls and folds of the film that were measured as drops
+        s.drops.erase(std::remove_if(s.drops.begin(), s.drops.end(), [](const SceneDrop& d) {
+                          return !d.a.ok || std::any_of(d.a.checks.begin(), d.a.checks.end(), [](const Check& c) { return c.level == Check::Error; }) ||
+                                 std::none_of(d.a.methods.begin(), d.a.methods.end(), [](const AngleResult& m) { return m.ok; });
+                      }), s.drops.end());
+    // A low hump that does not meet the surface at a corner on both sides is a bump or a curl of the film, no drop.
+    s.drops.erase(std::remove_if(s.drops.begin(), s.drops.end(), [&](const SceneDrop& d) {
+                      if (d.onNeedle || !lowHump(d.a)) return false;
+                      return std::none_of(films.begin(), films.end(), [&](const FilmDrop& f) { return f.flat ? d.xc > f.left.x && d.xc < f.right.x : std::abs(d.xc - f.xc) < f.radius; });
+                  }), s.drops.end());
+    bool added = false;
+    for (const FilmDrop& f : films) {
+        const double h = 0.5 * (f.left.y + f.right.y) - (f.yc - f.radius);
+        if (h < std::max(opt.minHeightPx, 0.02 * im.h)) continue;
+        bool keep = false;
+        for (SceneDrop& d : s.drops)
+            if (keepFlat(im, d.a, d.x0, f)) {
+                keep = true;
+                if (f.unsure > 0 || ((f.sameDark || f.doubt > 0) && lookAtSetup(im).sheet)) takeDoubt(f, &d.a);
+            }
+        if (keep) continue;
+        SceneDrop d;
+        d.a = measureFilmDrop(im, f, opt.drop);
+        const double margin = std::max(12.0, 0.4 * f.radius);
+        d.x0 = std::max(0, int(f.xc - f.radius - margin)), d.x1 = std::min(im.w - 1, int(f.xc + f.radius + margin));
+        d.xc = f.xc, d.width = 2 * f.radius;
+        if (f.flat) {   // (the circle through a flat drop is much wider than the drop)
+            const double w = f.right.x - f.left.x;
+            d.x0 = std::max(0, int(f.left.x - std::max(12.0, 0.2 * w))), d.x1 = std::min(im.w - 1, int(f.right.x + std::max(12.0, 0.2 * w)));
+            d.xc = 0.5 * (f.left.x + f.right.x), d.width = w;
+        }
+        for (Pt& p : d.a.outline) p.x -= d.x0;
+        for (Pt& p : d.a.fitted) p.x -= d.x0;
+        d.a.baseline.p0.x -= d.x0;
+        // what the flat surface made of the same place goes
+        s.drops.erase(std::remove_if(s.drops.begin(), s.drops.end(), [&](const SceneDrop& o) {
+                          return f.flat ? o.xc > f.left.x && o.xc < f.right.x : o.xc > f.xc - f.radius && o.xc < f.xc + f.radius;
+                      }), s.drops.end());
+        s.drops.push_back(std::move(d));
+        added = true;
+    }
+    if (!added) return s;
+    std::sort(s.drops.begin(), s.drops.end(), [](const SceneDrop& a, const SceneDrop& b) { return a.xc < b.xc; });
+    if (!s.ok || !s.surface.found) {   // the surface shown is the one under the (largest) drop
+        const SceneDrop& d = *std::max_element(s.drops.begin(), s.drops.end(), [](const SceneDrop& a, const SceneDrop& b) { return a.width < b.width; });
+        s.surface = d.a.baseline;
+        s.surface.p0.x += d.x0;
+        s.surfaceVotes = 2;
+        s.ok = true;
+        s.error.clear();
+    }
+    return s;
+}
+
+}  // namespace
+
+Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
+    std::vector<FilmDrop> doubtful;
+    Scene s = filmScene(im, opt, &doubtful);
+    if (opt.surfaceByHand || s.background < 60 || s.background - s.dark < 30) return s;
+    if (s.drops.size() == 1 && usable(s.drops[0].a)) return s;
+    const SetupView v = lookAtSetup(im);
+    if (!v.needle) return s;
+    auto usableDrop = [](const SceneDrop& d) { return usable(d.a); };
+    if (v.sample) {   // the film itself, from one side of the picture to far across it, is no drop
+        const bool film = std::any_of(s.drops.begin(), s.drops.end(), [&](const SceneDrop& d) { return !usableDrop(d) && d.width > 0.5 * im.w; });
+        s.drops.erase(std::remove_if(s.drops.begin(), s.drops.end(), [&](const SceneDrop& d) { return !usableDrop(d) && d.width > 0.5 * im.w; }), s.drops.end());
+        if (film && s.drops.empty()) s.surface.found = s.ok = false, s.error = QStringLiteral("no drop found");
+    }
+    if (v.sample)   // a low hump cut off by the picture's side, far from the needle: the film's own
+        s.drops.erase(std::remove_if(s.drops.begin(), s.drops.end(), [&](const SceneDrop& d) {
+                          return d.a.hasCheck(QStringLiteral("border")) && std::abs(d.xc - v.x) > 0.25 * im.w &&
+                                 std::atan(d.a.heightPx / std::max(1.0, d.a.baseWidthPx)) < 17.5 * M_PI / 180;
+                      }), s.drops.end());
+    for (SceneDrop& d : s.drops) d.belowNeedle = std::abs(d.xc - v.x) < 0.5 * d.width + v.width;
+    if (!v.sample || !s.drops.empty()) return s;
+    const bool there = std::any_of(doubtful.begin(), doubtful.end(), [&](const FilmDrop& f) {
+        return v.x > f.left.x - 0.1 * im.w && v.x < f.right.x + 0.1 * im.w;
+    });
+    s.noDrop = v.even && !there;
+    if (!s.noDrop)
+        s.doubt = QStringLiteral("It cannot be told whether a drop stands on the sample below the needle, or where it meets the sample. "
+                                 "Set the baseline by hand, or lower the camera to the height of the sample.");
     return s;
 }
 

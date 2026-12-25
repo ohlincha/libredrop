@@ -36,6 +36,10 @@ struct SynthDrop {
     bool needle = false;
     double needleWidthPx = 36;
     double needleGapPx = 40;       // needle tip above the apex (negative: the needle dips into the drop)
+    double needleTiltDeg = 0;      // against the drop's axis, about the needle's tip
+    double needleOffsetPx = 0;     // tip beside the drop's middle
+    double needleBendPx = 0;       // a bent needle: sideways this far, 300 px above its tip
+    double needleDropletPx = 0;    // radius of a droplet hanging on the tip (the gap is below it)
     std::uint32_t seed = 1;
 };
 

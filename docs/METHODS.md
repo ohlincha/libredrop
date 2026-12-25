@@ -44,6 +44,10 @@ Plots and summaries use the Young–Laplace angle, else the tangent, else the ci
   drop touches the image edge, the baseline is tilted by more than 0.5°, the edge is blurred by more than 3 px, the
   drop is narrower than 150 px, or left and right tangents differ by more than 3°. Results with errors are left out
   of plots and summaries; results with warnings are kept. These limits are LibreDrop's own choices.
+- The ± beside an angle is the uncertainty of the measurement in this one picture: the baseline, the difference between
+  the methods and between the two sides, blur and the drop's size. Its factors were set on drawn drops of 15 to 160°:
+  in others drawn the same way the true angle lay within ± in about 3 of 4 and within twice ± in about 19 of 20
+  pictures. It is not the spread between drops.
 - A static contact angle on a real surface lies between the advancing and receding angles [5]. Report the mean ± SD
   of several drops on fresh spots (the manual suggests three or more), with the volume and the time after
   deposition.
@@ -67,8 +71,35 @@ only calibrates the scale from the needle.
   a porous medium [7, 8], with the contact area allowed to change. Fitted after the drop has left the needle (at
   least 8 frames); unit mm/√s with a scale. Evaporation, measured as the volume loss of a drop of the same liquid on
   glass (*Use as glass reference*), is added back.
-- **Absorbed after:** the time from contact to the drop's last tracked frame, given when the drop was lost clearly
-  before the recording ended with less than 30 % of its volume left.
+- **Soaked in after:** the time from the search for the landing (next point). In a table read back without its
+  recording: from contact to the last measured frame, given when the drop was lost clearly before the end with less
+  than 30 % of its volume left.
+- **Landing and time until gone** (above the table): every frame is compared with the sample just before the landing.
+  *Landed*: something new stands on the sample below the needle, or the hanging drop touches it. *Gone*: no more than
+  4 % of the added area is left; a wetted film may stay a little higher. The time counts from when the drop is on the
+  sample and off the needle. Its uncertainty is one frame and half the time from 20 % to 4 %. A drop gone within three
+  frames gets an upper limit ("faster than 0.1 s"). If a hand or the sample moves first, no soaking time is given.
+- **Several drops** in one recording are treated one by one, each compared with the sample the one before left behind;
+  from the second on, the film is already wet, which changes its uptake.
+- **Table columns:** `landing` (the drop's number), `landed_s`, `left_needle_s`, `gone_s` (seconds from the start of
+  the recording), `gone_uncertainty_s`, `outcome` (soaked-in, stayed, sample-moved, left-the-picture, not-seen, no-drop).
+
+**Films.** A film is seldom one straight edge: it curls, and its bumps look like flat drops. In a recording only what
+was not there before the landing is measured, against the film's own edge on both sides of the drop. In a single picture
+a drop must meet the film in two corners; a hump without corners is none. *No drop on the surface* means that needle
+and film are seen and nothing stands on the film; whether the liquid soaked in or spread out, one picture cannot tell.
+When the corners cannot be placed (the film's rear edge stands higher in the picture than the drop's contact points,
+for instance), no angle is given. A drop is a lens: its middle can be as light as the film, so
+its lower end is looked for at its dark rim, and only where the grey changes as sharply as at an edge (the film's own
+shading beside the drop is no outline). The ± of an angle takes in a baseline that is a little off, the differences
+between methods and sides, and blur; where the film is as dark as the drop, or where only a short piece of outline tells
+how far down the drop goes, it includes the other possible contact points. It does not include lens distortion or
+differences between drops: for those, measure several drops.
+
+**Before recording.** The Measure window compares the gap between needle and film with the length of the hanging drop:
+a sphere of the given volume (without one, the largest drop the needle holds, about 0.65·π·d·γ/(ρg)), up to 20 % longer
+near that limit. The needle's tilt is mentioned above 3°. Nothing is said without a scale, or about the gap for a liquid
+whose ρ and γ are not known.
 
 **When to trust it:** R² of the √t fit close to 1 (the manual suggests 0.9 or more; the program shows R² and does not
 reject); on glass S should come out about 0. Compare sorptivities only at the same scale, the same drop volume and

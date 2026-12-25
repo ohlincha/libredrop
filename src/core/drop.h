@@ -39,6 +39,7 @@ struct Baseline {
     bool found = false;
     bool oneSide = false;  // the substrate was visible on one side of the drop only
     bool reflection = false;   // from the drop/reflection contact points (no dark substrate)
+    bool faint = false;        // reflection: nothing but the waist of the outline tells where the surface is
     Pt toUv(Pt p) const;   // image → baseline frame (u along, v up)
     Pt toImage(Pt uv) const;
 };
@@ -63,23 +64,33 @@ struct DropOptions {
     double minHeightPx = 2.0;                  // outline points closer to the baseline are not fitted
     std::optional<Baseline> baseline;          // manual baseline
     double dark = -1, background = -1;         // grey levels, when known from a larger view (else from this image)
+    std::vector<Pt> outline;                   // already traced (image coordinates, needs the baseline); see film.h
+    double sigmaL = 1.5, sigmaR = 1.5;         // how well each contact point is known (px)
+    bool baselineByHand = false;               // the user decides: implausible results are pointed out, not refused
     bool staticMeasurement = true;             // warn if the needle touches the drop
     // Known liquid and scale fix the Bond number from the apex radius (else it is fitted):
     double pxPerMm = 0, densityDiff = 0 /* kg/m³ */, surfaceTension = 0 /* mN/m */;
 };
 
+inline constexpr const char* kNoDrop = "No drop on the surface: soaked in or spread out.";
+
 struct DropAnalysis {
     bool ok = false;
     QString error;
+    bool noDrop = false;                       // needle and sample are seen, and there is no drop on the sample (error says so)
     double background = 0, dark = 0, threshold = 0;
     Baseline baseline;
     std::vector<Pt> outline;                   // image coordinates
     std::vector<Pt> fitted;                    // the Young–Laplace profile, image coordinates (empty if not fitted)
     bool needle = false, needleTouches = false;
     double needleWidthPx = 0;
+    bool surfaceDark = false;                  // the surface beside the drop is as dark as the drop (no film's top is seen)
     double heightPx = 0, baseWidthPx = 0, volumePx3 = 0;
     double apexRadiusPx = 0, bond = 0;
     double edgeWidthPx = 0;                    // 10–90 % edge width along the outline normal
+    double angleUncertainty = kNaN;            // of the mean angle (degrees; the true one lies within it in about 68 % of
+                                               // drawn pictures): the baseline, each contact point moved by its uncertainty (1.5 px
+                                               // where nothing better is known), the methods, the two sides, blur and size
     std::vector<AngleResult> methods;
     std::vector<Check> checks;
 

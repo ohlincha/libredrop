@@ -160,7 +160,11 @@ VideoResult track(std::vector<Measured> frames, const VideoOptions& opt) {
         for (const TrackPoint& p : t.points)
             good += p.drop.a.ok && std::none_of(p.drop.a.checks.begin(), p.drop.a.checks.end(),
                                                 [](const Check& c) { return c.level == Check::Error; });
-        if (int(t.points.size()) >= opt.minPoints && good > 0 && t.points.back().t - t.points.front().t >= opt.minDuration) {
+        // a single picture's drop whose angle is refused is still shown, with the reason and what to do
+        const bool refused = t.points.size() == 1 && opt.minPoints <= 1 && opt.minDuration <= 0 && t.points[0].drop.a.ok &&
+                             (t.points[0].drop.a.hasCheck(QStringLiteral("hidden")) || t.points[0].drop.a.hasCheck(QStringLiteral("waist")) ||
+                              t.points[0].drop.a.hasCheck(QStringLiteral("methods")));
+        if (int(t.points.size()) >= opt.minPoints && (good > 0 || refused) && t.points.back().t - t.points.front().t >= opt.minDuration) {
             t.id = ++id;
             r.tracks.push_back(std::move(t));
         }
@@ -322,10 +326,67 @@ VideoResult analyzeVideo(const QString& path, const VideoOptions& opt, const Pro
         r.error = QStringLiteral("no frames between %1 and %2 s").arg(opt.start).arg(opt.end);
         return r;
     }
+    QString err;
+    Landing landing;
+    if (!opt.scene.surfaceByHand) {
+        std::vector<SmallFrame> small;
+        std::vector<std::pair<int, GrayImage>> part;
+        auto shrink = [&] {
+            for (SmallFrame& f : parallelMap(part, [&](const std::pair<int, GrayImage>& p) {
+                     return smallFrame(p.second, info.times[std::size_t(p.first)] - info.times[0]);
+                 }))
+                small.push_back(std::move(f));
+            part.clear();
+        };
+        if (!readFrames(path, info, 1, first, last, [&](int idx, const GrayImage& im) {
+                part.emplace_back(idx, im);
+                if (int(part.size()) >= batchSize()) shrink();
+                return !(opt.cancel && *opt.cancel);
+            }, &err)) {
+            r.error = err;
+            return r;
+        }
+        shrink();
+        landing = findLanding(small);
+        auto shift = [first](Landing& l) {
+            if (l.first >= 0) l.first += first, l.last += first;
+        };
+        shift(landing);
+        for (Landing& l : landing.later) shift(l);
+    }
+    // a film: measured only where and while a drop is on it
+    const bool film = !landing.flat && landing.kind != Landing::Unknown;
+    int step = std::max(1, opt.step);
+    if (film) {
+        if (!landing.landed()) {
+            if (opt.cancel && *opt.cancel) {
+                r.error = QStringLiteral("cancelled");
+                return r;
+            }
+            r.ok = true, r.landing = landing, r.info = info, r.frames = last - first + 1;
+            if (progress) progress(1, 1);
+            return r;
+        }
+        first = landing.first, last = std::max(landing.first, landing.all().back()->last);
+    }
+    const std::vector<const Landing*> drops = landing.all();
+    auto dropAt = [&](int idx) {   // the drop on the film in this frame (-1: none)
+        for (std::size_t i = 0; i < drops.size(); ++i)
+            if (idx >= drops[i]->first && idx <= std::max(drops[i]->first, drops[i]->last)) return int(i);
+        return -1;
+    };
+    struct Part {
+        int first, last, step;
+    };
+    std::vector<Part> parts;
+    if (film)   // a short stay is measured in every frame
+        for (const Landing* l : drops) {
+            const int end = std::max(l->first, l->last);
+            parts.push_back({l->first, end, std::min(step, std::max(1, (end - l->first + 1) / 30))});
+        }
+    else parts.push_back({first, last, step});
     // pass 1: surface
     std::vector<Scene> found;
-    const int sampleStep = std::max(1, (last - first + 1) / std::max(1, opt.surfaceSamples));
-    QString err;
     if (!opt.scene.surface) {   // (a fixed surface, e.g. set by hand: nothing to find)
         SceneOptions so1 = opt.scene;
         so1.surface.reset();
@@ -335,13 +396,16 @@ VideoResult analyzeVideo(const QString& path, const VideoOptions& opt, const Pro
                 if (s.ok && !s.drops.empty()) found.push_back(std::move(s));
             batch.clear();
         };
-        if (!readFrames(path, info, sampleStep, first, last, [&](int, const GrayImage& im) {
-                batch.push_back(im);
-                if (int(batch.size()) >= batchSize()) flush1();
-                return !(opt.cancel && *opt.cancel);
-            }, &err)) {
-            r.error = err;
-            return r;
+        for (const Part& p : parts) {
+            const int sampleStep = std::max(1, (p.last - p.first + 1) / std::max(1, opt.surfaceSamples));
+            if (!readFrames(path, info, sampleStep, p.first, p.last, [&](int, const GrayImage& im) {
+                    batch.push_back(im);
+                    if (int(batch.size()) >= batchSize()) flush1();
+                    return !(opt.cancel && *opt.cancel);
+                }, &err)) {
+                r.error = err;
+                return r;
+            }
         }
         flush1();
     }
@@ -351,12 +415,19 @@ VideoResult analyzeVideo(const QString& path, const VideoOptions& opt, const Pro
     }
     const std::optional<Baseline> surface = opt.scene.surface ? opt.scene.surface : combineSurfaces(found);
     if (!surface) {
+        if (film) {   // the times are the result
+            r.ok = true, r.landing = landing, r.info = info, r.frames = 0;
+            for (const Part& p : parts) r.frames += p.last - p.first + 1;
+            if (progress) progress(1, 1);
+            return r;
+        }
         r.error = QStringLiteral("no drop on a surface in any sampled frame");
         return r;
     }
     // pass 2: every step-th frame with the fixed surface; frames are measured in parallel batches
     std::vector<Measured> frames;
-    const int total = (last - first) / std::max(1, opt.step) + 1;
+    int total = 0;
+    for (const Part& p : parts) total += (p.last - p.first) / p.step + 1;
     SceneOptions so = opt.scene;
     so.surface = surface;
     std::vector<std::pair<int, GrayImage>> pending;
@@ -365,25 +436,51 @@ VideoResult analyzeVideo(const QString& path, const VideoOptions& opt, const Pro
             parallelMap(pending, [&](const std::pair<int, GrayImage>& p) { return analyzeScene(p.second, so); });
         for (std::size_t k = 0; k < pending.size(); ++k) {
             const int idx = pending[k].first;
-            frames.push_back({idx, info.times[std::size_t(idx)] - info.times[0], std::move(scenes[k].drops)});
+            std::vector<SceneDrop>& d = scenes[k].drops;
+            if (film) {   // only the drop that landed: the one nearest to the middle of where it stood
+                const Landing& l = *drops[std::size_t(std::max(0, dropAt(idx)))];
+                const double c = 0.5 * (l.x0 + l.x1), half = 0.5 * (l.x1 - l.x0);
+                std::stable_sort(d.begin(), d.end(), [c](const SceneDrop& a, const SceneDrop& b) { return std::abs(a.xc - c) < std::abs(b.xc - c); });
+                if (d.size() > 1) d.erase(d.begin() + 1, d.end());
+                if (!d.empty() && (std::abs(d[0].xc - c) > 0.5 * half || d[0].width > 3 * half || d[0].width < 0.6 * half)) d.clear();
+            }
+            frames.push_back({idx, info.times[std::size_t(idx)] - info.times[0], std::move(d)});
         }
         pending.clear();
         if (progress) progress(int(frames.size()), total);
     };
-    if (!readFrames(path, info, opt.step, first, last, [&](int idx, const GrayImage& im) {
-            pending.emplace_back(idx, im);
-            if (int(pending.size()) >= batchSize()) flush();
-            return !(opt.cancel && *opt.cancel);
-        }, &err)) {
-        r.error = err;
-        return r;
-    }
+    for (const Part& p : parts)
+        if (!readFrames(path, info, p.step, p.first, p.last, [&](int idx, const GrayImage& im) {
+                pending.emplace_back(idx, im);
+                if (int(pending.size()) >= batchSize()) flush();
+                return !(opt.cancel && *opt.cancel);
+            }, &err)) {
+            r.error = err;
+            return r;
+        }
     flush();
     if (opt.cancel && *opt.cancel) {
         r.error = QStringLiteral("cancelled");
         return r;
     }
-    r = track(std::move(frames), opt);
+    VideoOptions to = opt;
+    if (film) to.minDuration = 0;
+    r = track(std::move(frames), to);
+    if (film) {   // one series for each drop that landed, with its number
+        std::vector<DropTrack> each(drops.size());
+        for (DropTrack& t : r.tracks)
+            for (TrackPoint& p : t.points)
+                if (const int i = dropAt(p.frame); i >= 0) each[std::size_t(i)].points.push_back(std::move(p));
+        r.tracks.clear();
+        for (std::size_t i = 0; i < each.size(); ++i) {
+            DropTrack& t = each[i];
+            if (t.points.empty()) continue;
+            std::sort(t.points.begin(), t.points.end(), [](const TrackPoint& a, const TrackPoint& b) { return a.frame < b.frame; });
+            t.id = int(i) + 1;
+            r.tracks.push_back(std::move(t));
+        }
+    }
+    if (landing.landed() || film) r.landing = landing;
     r.info = info;
     r.surface = *surface;
     r.surfaceFrames = int(found.size());
@@ -407,6 +504,12 @@ VideoResult analyzeImages(const QStringList& files, const VideoOptions& opt, con
         SceneOptions so = opt.scene;
         so.surface.reset();
         Scene s = analyzeScene(images[i], so);
+        if (images.size() == 1 && (s.noDrop || !s.doubt.isEmpty())) {
+            VideoResult r;
+            r.error = s.doubt;
+            if (s.noDrop) r.ok = true, r.frames = 1, r.landing.kind = Landing::NoneLeft;
+            return r;
+        }
         if (s.ok && !s.drops.empty()) found.push_back(std::move(s));
     }
     const std::optional<Baseline> surface = opt.scene.surface ? opt.scene.surface : combineSurfaces(found);
@@ -426,6 +529,8 @@ VideoResult analyzeImages(const QStringList& files, const VideoOptions& opt, con
             return r;
         }
         Scene s = analyzeScene(images[i], so);
+        if (images.size() == 1)   // several drops in one picture: the one below the needle is drop 1
+            std::stable_sort(s.drops.begin(), s.drops.end(), [](const SceneDrop& a, const SceneDrop& b) { return a.belowNeedle > b.belowNeedle; });
         frames.push_back({int(i), double(i) / fps, std::move(s.drops)});
         if (progress) progress(int(frames.size()), int(images.size()));
     }

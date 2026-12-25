@@ -11,6 +11,10 @@
 // Pass 2 measures every `step`-th frame with that surface and follows each drop by its position and width. The
 // slide may be pushed sideways to free a drop from the needle: then all drops move together, and the common shift
 // is found before the drops are matched.
+//
+// Before both, the whole recording is searched for a landing (landing.h). On a sample that is not one straight edge
+// (a film: bumps and curled ends look like drops) only what stands where the drop landed, from then until it is gone
+// or the sample is moved, is measured; without a landing nothing is.
 #include <QString>
 #include <QStringList>
 #include <atomic>
@@ -18,6 +22,7 @@
 #include <limits>
 #include <vector>
 
+#include "landing.h"
 #include "scene.h"
 
 namespace ld {
@@ -72,6 +77,7 @@ struct VideoResult {
     Baseline surface;
     int surfaceFrames = 0;         // frames the surface was found in (pass 1)
     std::vector<DropTrack> tracks;
+    Landing landing;               // when a drop landed on the sample and when it was gone
     VideoInfo info;                // the video's size and frame times (empty for image lists)
 };
 
