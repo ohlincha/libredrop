@@ -498,6 +498,7 @@ YLFit youngLaplaceMethod(const std::vector<Pt>& Pall, const Circle& c, double bo
     double x, ph, v;
     if (bond < 0) {   // gravity does not stretch a drop that stands on a surface
         out = youngLaplaceMethod(Pall, c, 0, true);
+        if (out.r.ok && out.r.rmsPx > 5 + 2 * std::sqrt(res(p).squaredNorm() / double(P.size()))) out.r.ok = false;   // (no circle either)
         if (out.r.ok && pr.atDepth(H / b, &x, &ph, &v)) out.stretched = std::abs(out.r.left - ph * kDeg);
         return out;
     }
@@ -814,7 +815,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
                     auto middle = [&](std::size_t k) { return 0.5 * (rows[k].l + rows[k].r); };
                     const std::size_t from = std::min(n + 4, rows.size() - 1), far = std::min(n + 44, rows.size() - 1);
                     if (far > from + 9 && std::isfinite(middle(from)) && std::isfinite(middle(far))) lean = (middle(from) - middle(far)) / (rows[from].y - rows[far].y);
-                    wide = rows[widest].y, neck = rows[n].y, half = std::max(0.5 * a.needleWidthPx + 3, 0.8 * a.needleWidthPx), neckX = middle(from) + lean * (neck - rows[from].y);
+                    wide = rows[widest].y, neck = rows[n].y, half = 0.5 * a.needleWidthPx + 3, neckX = middle(from) + lean * (neck - rows[from].y);
                 }
                 rows.resize(i);
                 break;
@@ -825,14 +826,27 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         if (std::isfinite(r.r) && !onNeedle(r.r, r.y)) a.outline.push_back({r.r, r.y});
     }
     // columns: top edge of the drop (from above, below the needle)
+    std::vector<Pt> beside;   // (close to the needle: liquid may climb it there)
     for (int x = x0; x <= x1; ++x) {
         if (a.needle && !freeNeedle && neck < 0 && x >= needleL - 3 && x <= needleR + 3) continue;
         for (int y = 1; y < std::min(im.h, int(baseY(x)) - 1); ++y)
             if (g.at(x, y - 1) >= T && g.at(x, y) < T) {
                 const double yy = y - 1 + (g.at(x, y - 1) - T) / (g.at(x, y - 1) - g.at(x, y));
-                if (yy < baseY(x) - 1.5 && yy > neck && !onNeedle(x, yy)) a.outline.push_back({double(x), yy});
+                if (yy < baseY(x) - 1.5 && yy > neck && !onNeedle(x, yy))
+                    (neck >= 0 && std::abs(x - neckX - lean * (yy - neck)) < 0.8 * a.needleWidthPx ? beside : a.outline).push_back({double(x), yy});
                 break;
             }
+    }
+    if (!beside.empty()) {   // left out where they stand above the circle through the rest
+        std::vector<Pt> rest;
+        for (const Pt& p : a.outline) if (const Pt q = bl.toUv(p); q.y > opt.minHeightPx) rest.push_back(q);
+        const Circle c = rest.size() >= 20 ? fitCircle(rest) : Circle{};
+        double above = 0;
+        for (const Pt& p : beside) {
+            const Pt q = bl.toUv(p);
+            above += (std::hypot(q.x - c.uc, q.y - c.vc) - c.R) / double(beside.size());
+        }
+        if (!c.ok || c.rms > 5 || above < 1) a.outline.insert(a.outline.end(), beside.begin(), beside.end());
     }
 
     }
