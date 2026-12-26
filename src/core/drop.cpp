@@ -571,7 +571,9 @@ double baselineUncertainty(const DropAnalysis& a, double sigmaL, double sigmaR) 
         const double ds = 0.5 * (s[k] + s[k + 1]) - 0.5 * (s[0] + s[1]);
         return ds > 0 ? std::abs(std::remainder(dir[k] - dir[0], 2 * M_PI)) / ds : 1 / a.apexRadiusPx;
     };
-    const double sl = std::max(0.2, std::abs(std::sin(0.5 * (a.methods[0].left + a.methods[0].right) / kDeg)));
+    const double sine = std::abs(std::sin(0.5 * (a.methods[0].left + a.methods[0].right) / kDeg));
+    // (near 0 and 180° the outline runs along the surface: a small step up is a long way along it, and turns further)
+    const double sl = sine > 0.2 ? sine : std::min(0.2, std::sqrt(sine * sine + 0.25 * (sigmaL + sigmaR) * turn(true)));
     // (sigma: how far the contact point may lie along a steep outline; on a flat one the height decides)
     return 0.5 * std::hypot(turn(true) * sigmaL / sl, turn(false) * sigmaR / sl) * kDeg;
 }
