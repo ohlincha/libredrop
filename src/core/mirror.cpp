@@ -120,6 +120,7 @@ MirrorLine findMirrorLine(const GrayImage& full, double T) {
         for (int x = drop->x0; x <= drop->x1; ++x)
             if (lab[std::size_t(y) * full.w + x] == drop->id && !needle[std::size_t(x)])
                 l = std::min(l, x), r = std::max(r, x), top = std::min(top, y), last = std::max(last, y);
+    if (top < 6 && 1.0 * std::count(needle.begin(), needle.end(), 1) > 0.5 * (r - l)) return out;   // (cut off at the top: half of it is missing)
     if (r - l < 15 || last - top < 6 || l <= 0 || r >= full.w - 1) return out;
 
     const double w = r - l + 1;
@@ -169,6 +170,35 @@ MirrorLine findMirrorLine(const GrayImage& full, double T) {
     out.found = true, out.angle = best.angle, out.misfit = best.misfit;
     out.p0 = {0.5 * (fine.x0 + fine.x1), best.y};
     out.strength = fine.at(best.y, best.angle).slope;
+    std::vector<double> steps;   // (columns well inside the drop)
+    for (double x = l + 0.25 * w; x < l + 0.75 * w; ++x) {
+        const double y = best.y + std::tan(best.angle) * (x - out.p0.x);
+        if (y < 12 || y > full.h - 13 || needle[std::size_t(x)]) continue;
+        double d = 0;
+        for (int k = 5; k < 10; ++k) d += (fine.value(x, y + k) - fine.value(x, y - k)) / 5;
+        steps.push_back(d);
+    }
+    if (steps.size() > 8) {
+        std::nth_element(steps.begin(), steps.begin() + long(steps.size() / 4), steps.end());   // (in three quarters of them)
+        out.step = steps[steps.size() / 4];
+    }
+    // the surface's edge beside the drop, the same way at both sides: a change of brightness, or a line
+    double edge[2][2];
+    for (int s = 0; s < 2; ++s) {
+        double m[3] = {0, 0, 0};
+        int n = 0;
+        const double sa = std::tan(best.angle), x0 = s ? r + 0.08 * w + 3 : l - 0.34 * w - 3;
+        for (double x = x0; x < x0 + 0.26 * w; ++x) {
+            const double y = best.y + sa * (x - out.p0.x);
+            if (x < 1 || x > full.w - 2 || y < 9 || y > full.h - 10) continue;
+            ++n;
+            for (int k = 0; k < 4; ++k) m[0] += fine.value(x, y - 4 - k) / 4, m[2] += fine.value(x, y + 4 + k) / 4;
+            for (int k = -1; k < 2; ++k) m[1] += fine.value(x, y + k) / 3;
+        }
+        edge[s][0] = n > 5 ? (m[2] - m[0]) / n : 0, edge[s][1] = n > 5 ? (m[1] - 0.5 * (m[0] + m[2])) / n : 0;
+    }
+    for (int k = 0; k < 2; ++k)
+        if (edge[0][k] * edge[1][k] > 0) out.beside = std::max(out.beside, std::min(std::abs(edge[0][k]), std::abs(edge[1][k])));
     const double enough = 1.5 * best.misfit + 0.004;
     for (double d = 0.5; d <= 6; d += 0.5) {   // near it
         if (fine.at(best.y + d, best.angle).misfit < enough) out.high = std::max(out.high, d);

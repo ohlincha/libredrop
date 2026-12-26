@@ -40,6 +40,8 @@ struct Baseline {
     bool oneSide = false;  // the substrate was visible on one side of the drop only
     bool reflection = false;   // from the drop/reflection contact points (no dark substrate)
     bool faint = false;        // reflection: nothing but the waist of the outline tells where the surface is
+    bool mirror = false;       // reflection: from the symmetry of the drop and its mirror image (mirror.h)
+    std::vector<double> others;   // mirror: other heights that explain the picture nearly as well (px below this line)
     Pt toUv(Pt p) const;   // image → baseline frame (u along, v up)
     Pt toImage(Pt uv) const;
 };

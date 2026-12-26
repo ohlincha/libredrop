@@ -16,7 +16,10 @@ struct MirrorLine {
     double low = 0, high = 0;  // the lines that explain the picture nearly as well: how far (px) above (< 0) and below p0
     double misfit = 1;         // between the halves (0: the same picture)
     double strength = 0;       // contrast of the mirror image, part of the drop's
-    bool sure() const { return found && high - low < 5; }
+    double beside = 0;         // the surface's edge beside the drop, seen on this line at both sides (grey levels)
+    double step = 0;           // how much lighter the picture is just below the line than just above it, inside the drop (grey levels)
+    bool sure() const { return found && high - low < 8; }
+    bool seen() const { return found && (step > 5 || beside > 5); }   // more than symmetry tells: a step or an edge
 };
 
 MirrorLine findMirrorLine(const GrayImage& im, double T);

@@ -25,6 +25,43 @@ DropAnalysis look(KnownDrop& d) {
 class TestKnown : public QObject {
     Q_OBJECT
 private slots:
+    // Near 90 degrees drop and mirror image are one smooth outline: the surface is in its middle, not at the stage below.
+    void reflectingNear90() {
+        int given = 0, all = 0;
+        for (double t : {78.0, 86.0, 90.0, 94.0, 102.0})
+            for (double strength : {0.2, 0.6, 0.95, 1.0})
+                for (int k = 0; k < 3; ++k) {
+                    KnownDrop d;
+                    d.left = d.right = t, d.mirror = true, d.strength = strength, d.half = 95, d.baseY = 330.4, d.seed = unsigned(++all);
+                    d.tilt = k == 1 ? 1.5 : 0, d.needle = k == 2 ? 18 : 0, d.blur = k == 1 ? 2 : 1;
+                    const DropAnalysis a = analyzeDrop(draw(d));
+                    if (!usable(a)) continue;
+                    ++given;
+                    QVERIFY2(std::abs(angleOf(a) - t) < 2, qPrintable(QStringLiteral("%1 deg, mirror image %2, kind %3: %4").arg(t).arg(strength).arg(k).arg(angleOf(a))));
+                }
+        QVERIFY2(given >= all - 2, qPrintable(QStringLiteral("%1 of %2").arg(given).arg(all)));
+    }
+    // The baseline that is given wins over the mirror image.
+    void baselineByHandWins() {
+        KnownDrop d;
+        d.mirror = true, d.baseY = 330.4;
+        const GrayImage im = draw(d);
+        DropOptions o;
+        o.baseline = Baseline{};
+        o.baseline->p0 = {320, 320.4}, o.baseline->found = true, o.baselineByHand = true;
+        QCOMPARE(analyzeDrop(im, o).baseline.p0.y, 320.4);
+    }
+    // A round drop on a dark sample is nearly symmetrical, too: its widest row is not the surface.
+    void roundDropOnDarkSample() {
+        for (double t : {110.0, 130.0, 150.0}) {
+            KnownDrop d;
+            d.left = d.right = t;
+            const DropAnalysis a = analyzeDrop(draw(d));
+            QVERIFY(usable(a) && !a.baseline.reflection);
+            QVERIFY(std::abs(angleOf(a) - t) < 1);
+        }
+    }
+
     void tiltedWithNeedle() {   // 1: the widest row is found, whichever side is lower
         for (double tilt : {-4.0, 4.0}) {
             KnownDrop d;

@@ -8,8 +8,7 @@
 
 #include "film.h"
 #include "landing.h"
-#include "report.h"
-#include "scene.h"
+#include "mirror.h"
 #include "pendant.h"
 #include "report.h"
 #include "scene.h"
@@ -554,6 +553,7 @@ namespace {
 
 // How much the mean angle changes when each contact point moves along the outline by its uncertainty: the outline's
 // direction turns with its curvature there, and the mean takes half of each side (the baseline's tilt cancels).
+constexpr const char* kMirror = "Surface not certain: drop and mirror image look like one outline. Set baseline by hand, or tilt the camera 1–2° or cover the reflection.";
 constexpr double kUBase = 0.47, kUFloor = 0.36;   // (degrees)
 
 double baselineUncertainty(const DropAnalysis& a, double sigmaL, double sigmaR) {
@@ -637,6 +637,8 @@ GrayImage withoutNeedle(const GrayImage& im, double T, const std::vector<int>& l
     return out;
 }
 
+Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt);
+
 DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     DropAnalysis a;
     if (im.w < 50 || im.h < 50) {
@@ -659,11 +661,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
                      .arg(a.background - a.dark, 0, 'f', 0));
     const double T = a.threshold;
 
-    a.baseline = opt.baseline ? *opt.baseline : findBaseline(im, T);
-    if (!opt.baseline && (!a.baseline.found || a.baseline.oneSide)) {
-        const Baseline rb = findReflectionBaseline(im, T);
-        if (rb.found) a.baseline = rb;
-    }
+    a.baseline = opt.baseline ? *opt.baseline : chooseBaseline(im, T, opt);
     if (!a.baseline.found) {
         a.error = QStringLiteral("baseline not found");
         addCheck(a, Check::Error, QStringLiteral("baseline"),
@@ -1007,10 +1005,66 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 2 * fit.rmsPx / a.apexRadiusPx * kDeg);
     if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.faint && yl && yl->ok && yl->mean() > 80 && yl->mean() < 97) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 3.5);
-        addCheck(a, Check::Warning, QStringLiteral("mirror"),
-                 QStringLiteral("Surface position uncertain: near 90° the drop merges with its reflection. Focus on the edge or set baseline by hand."));
+        addCheck(a, Check::Warning, QStringLiteral("mirror"), QString::fromUtf8(kMirror));
+    }
+    if (!a.baseline.others.empty()) {   // the angle that the other lines would give
+        const AngleResult* own = a.method(QStringLiteral("young-laplace"));
+        double most = 0;
+        for (double d : a.baseline.others) {
+            DropOptions o = opt;
+            o.baseline = a.baseline;
+            o.baseline->others.clear(), o.baseline->p0.y += d;
+            const DropAnalysis other = std::abs(d) < 0.5 ? DropAnalysis{} : measure(im, o);
+            const AngleResult* r = other.method(QStringLiteral("young-laplace"));
+            if (own && own->ok && r && r->ok) most = std::max(most, std::abs(r->mean() - own->mean()));
+        }
+        a.angleUncertainty = std::hypot(a.angleUncertainty, 0.5 * most);
+        if (most > 3) addCheck(a, most > 10 ? Check::Error : Check::Warning, QStringLiteral("mirror"), QString::fromUtf8(kMirror));
     }
     return a;
+}
+
+// The surface of a picture: a dark sample's edge at both sides, or the line about which drop and mirror image are alike.
+// What is dark at both sides can also be the stage below a reflecting sample.
+Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
+    const Baseline edge = findBaseline(im, T);
+    const MirrorLine m = findMirrorLine(im, T);
+    const bool both = edge.found && !edge.oneSide;
+    auto without = [&] {
+        const Baseline waist = both ? Baseline{} : findReflectionBaseline(im, T);
+        return waist.found ? waist : edge;
+    };
+    if (!m.found) return without();
+    Baseline line;
+    line.p0 = m.p0, line.angle = m.angle, line.found = line.reflection = line.mirror = true;
+    if (!m.sure()) line.others = {m.low, m.high};
+    if (!edge.found) return line;
+    const double gap = edge.p0.y + std::tan(edge.angle) * (m.p0.x - edge.p0.x) - m.p0.y;
+    bool apart = false;   // light between the two, below the drop
+    for (int y = int(m.p0.y + 0.5 * gap); y < int(m.p0.y + gap) - 2; ++y) apart |= im.at(int(m.p0.x), y) >= T;
+    if (gap < 3 || (!apart && gap < 12)) return without();
+    if (m.seen()) return line;
+    if (!apart && m.misfit > 0.01) return edge;   // (alike, but no mirror image)
+    // Only the symmetry speaks for the line. A round drop on a dark sample is nearly symmetrical, too, about its widest row:
+    // it stands on the sample, and its outline is a drop's down to there.
+    DropOptions o = opt;
+    o.baseline = edge;
+    const DropAnalysis onEdge = measure(im, o);
+    o.baseline = line;
+    const DropAnalysis onLine = measure(im, o);
+    if (apart) return onLine.needleTouches && m.misfit > 0.01 ? edge : line;   // (nothing floats; what hangs from a needle has no such twin below its middle)
+    auto misfit = [](const DropAnalysis& a) {
+        const AngleResult* f = a.method(QStringLiteral("young-laplace"));
+        return a.ok && f && f->ok && !a.hasCheck(QStringLiteral("stretched")) ? f->rmsPx : 99.0;
+    };
+    const double e = misfit(onEdge), l = misfit(onLine);
+    if (l > (onEdge.needleTouches ? 0.3 : 0.5) * e) {   // (a needle pulls the drop out of shape)
+        Baseline b = edge;
+        if (!onEdge.needleTouches && l < 0.8 * e && e > 0.25) b.others = {-gap};
+        return b;
+    }
+    line.others.push_back(gap);
+    return line;
 }
 
 constexpr const char* kByHand = "Set baseline by hand.";
@@ -1074,6 +1128,7 @@ namespace {
 DropAnalysis analyzeOne(const GrayImage& im, const DropOptions& opt, bool* film) {
     DropAnalysis a = measure(im, opt);
     judge(im, a, opt);
+    if (a.baseline.mirror && usable(a)) return a;   // drop and mirror image, plainly
     if (opt.baseline || !opt.outline.empty() || im.w < 50 || im.h < 50 || a.background < 60) return a;
     // Not a drop on a flat surface seen at both sides of the picture? Then the drop itself, on its own baseline.
     const std::vector<FilmDrop> films = findFilmDrops(im);
@@ -1105,7 +1160,7 @@ DropAnalysis analyzeOne(const GrayImage& im, const DropOptions& opt, bool* film)
 DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
     bool film = false;
     DropAnalysis a = analyzeOne(im, opt, &film);
-    if (opt.baseline || !opt.outline.empty() || im.w < 50 || im.h < 50 || a.background < 60 || (film && usable(a)) || plainDrop(a)) return a;
+    if (opt.baseline || !opt.outline.empty() || im.w < 50 || im.h < 50 || a.background < 60 || ((film || a.baseline.mirror) && usable(a)) || plainDrop(a)) return a;
     // No drop, or none that can be measured? The picture as a whole has the last word, so that every way of looking at it
     // gives the same answer.
     const SetupView v = lookAtSetup(im);
