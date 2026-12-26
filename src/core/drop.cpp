@@ -790,8 +790,8 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         const int id = lab[std::size_t(std::max(0, int(baseY(xMax)) - 3)) * im.w + xMax];
         a.needleTouches |= id && lab[std::size_t(nx)] == id;   // (it leans or is bent)
     }
-    double neck = -1, neckX = 0, lean = 0, wide = 0;   // where the needle leaves the drop (row, middle), and how it goes on below that
-    auto onNeedle = [&](double x, double y) { return neck >= 0 && y < wide && std::abs(x - neckX - lean * (y - neck)) < 0.5 * a.needleWidthPx + 3; };
+    double neck = -1, half = 0, neckX = 0, lean = 0, wide = 0;   // where the needle leaves the drop (row, middle), and how it goes on below that
+    auto onNeedle = [&](double x, double y) { return neck >= 0 && y < wide && std::abs(x - neckX - lean * (y - neck)) < half; };
     if (a.needleTouches && !rows.empty()) {   // leave out the needle: runs as narrow as it, above the widest row
         std::size_t widest = 0;
         for (std::size_t i = 0; i < rows.size(); ++i)
@@ -806,7 +806,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
                     auto middle = [&](std::size_t k) { return 0.5 * (rows[k].l + rows[k].r); };
                     const std::size_t from = std::min(n + 4, rows.size() - 1), far = std::min(n + 44, rows.size() - 1);
                     if (far > from + 9 && std::isfinite(middle(from)) && std::isfinite(middle(far))) lean = (middle(from) - middle(far)) / (rows[from].y - rows[far].y);
-                    wide = rows[widest].y, neck = rows[n].y, neckX = middle(from) + lean * (neck - rows[from].y);
+                    wide = rows[widest].y, neck = rows[n].y, half = std::max(0.5 * a.needleWidthPx + 3, 0.8 * a.needleWidthPx), neckX = middle(from) + lean * (neck - rows[from].y);
                 }
                 rows.resize(i);
                 break;
