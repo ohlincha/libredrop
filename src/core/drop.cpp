@@ -375,7 +375,7 @@ AngleResult tangentMethod(const std::vector<Pt>& P, const AngleResult& guess, do
     const double thGuess = 0.5 * (guess.left + guess.right) / kDeg;
     const double zone = std::min(std::max(std::clamp(0.15 * (height + halfBase), 8.0, 60.0),
                                           (vmin + 8.0) / std::max(0.05, std::sin(thGuess))),
-                                 0.6 * halfBase);
+                                 0.6 * std::max(halfBase, height / 3.73));   // (above 150° the base says little about the size)
     double rss = 0;
     int nAll = 0;
     for (int side = 0; side < 2; ++side) {
@@ -387,7 +387,7 @@ AngleResult tangentMethod(const std::vector<Pt>& P, const AngleResult& guess, do
             std::vector<double> S, W;
             for (const Pt& p : P) {
                 const double u = sgn * p.x - cu, v = p.y;
-                if (v > vmin + 1.0 && std::hypot(u, v) < zone) {
+                if (v > vmin + 1.0 && std::hypot(u, v) < zone && u < halfBase) {
                     S.push_back(u * tu + v * tv);
                     W.push_back(u * nu + v * nv);
                 }
