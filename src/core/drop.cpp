@@ -1250,10 +1250,12 @@ PendantResult analyzePendant(const GrayImage& im, const PendantOptions& opt) {
         }
         for (int i = from; i < tip; ++i) if (width(i) < width(least)) least = i;
         for (int i = from; i < tip; ++i) flat += width(i) < width(least) + 1;
-        if (from < tip && flat < 0.85 * (tip - from) && least < from + 0.85 * (tip - from) && std::abs(width(0) - width(std::min(from, rows / 8))) < std::max(1.5, 0.015 * nw)) {
-            while (from > 0 && width(from - 1) < nw - 0.7) --from;
+        if (from < tip && flat < 2 / std::sqrt(nw - width(least)) * (tip - from) && least < from + 0.85 * (tip - from) && std::abs(width(0) - width(std::min(from, rows / 8))) < std::max(1.5, 0.015 * nw)) {
             tip = from;
         }
+        // back to where the outline leaves the needle's width
+        if (std::abs(width(0) - width(std::min(tip, rows / 8))) < std::max(1.5, 0.015 * nw))
+            while (tip > rows / 8 && std::abs(width(tip - 1) - nw) > 0.7) --tip;
     }
     if (tip < 0 || rows - tip < 15) {
         out.error = QStringLiteral("no drop below the needle (or the drop is too small)");
