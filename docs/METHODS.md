@@ -14,6 +14,8 @@ are never changed: every result is calculated from the video and can be calculat
     brightness and contrast of the mirror image. Where they agree best is the surface; near 90° too, where the outline has no corner.
     A dark stage further down is not taken for the surface when this agreement is close, or a step or an edge is seen on the line,
     and the drop's shape fits. Lines that explain the picture nearly as well widen the ±, or the angle is not given.
+    A drop in the air is alike above and below its middle, too: where the lower half is as dark as the upper, no edge of a surface is seen and
+    the angle is near 90°, there is a warning.
     If no mirror image is recognised, the contact points are the corners where drop and reflection meet: the outermost point of the outline, or the
     neck between drop and reflection when the drop overhangs. In a video this surface is found once from several
     frames and then held fixed.

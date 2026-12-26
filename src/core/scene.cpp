@@ -342,7 +342,7 @@ bool steepSide(const std::vector<int>& top, const std::vector<double>& ref, int 
 std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
     std::vector<double> ys, as;
     std::vector<double> low, high;
-    int reflecting = 0, mirror = 0, faint = 0;
+    int reflecting = 0, mirror = 0, faint = 0, unseen = 0;
     const double x = found.empty() ? 0 : found.front().surface.p0.x;
     std::vector<std::pair<Pt, double>> pts;
     for (const Scene& s : found)
@@ -350,7 +350,7 @@ std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
             ys.push_back(s.surface.p0.y + std::tan(s.surface.angle) * (x - s.surface.p0.x));
             as.push_back(s.surface.angle);
             reflecting += s.surface.reflection ? 1 : -1;
-            mirror += s.surface.mirror, faint += s.surface.faint;
+            mirror += s.surface.mirror, faint += s.surface.faint, unseen += s.surface.unseen;
             if (const auto& o = s.surface.others; s.surface.mirror && !o.empty())
                 low.push_back(std::min(0.0, *std::min_element(o.begin(), o.end()))), high.push_back(std::max(0.0, *std::max_element(o.begin(), o.end())));
             pts.insert(pts.end(), s.surfaceCorners.begin(), s.surfaceCorners.end());
@@ -377,6 +377,7 @@ std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
     bl.reflection = reflecting > 0;
     bl.faint = 2 * faint > int(ys.size());
     bl.mirror = 2 * mirror > int(ys.size());
+    bl.unseen = 2 * unseen > int(ys.size());
     if (bl.mirror && 2 * int(low.size()) > mirror) bl.others = {median(low), median(high)};   // (most pictures do not decide)
     return bl;
 }
@@ -410,7 +411,7 @@ Scene flatScene(const GrayImage& im, const SceneOptions& opt) {
     // surface: the line through one blob's corners that most other blobs' corners agree with
     if (opt.surface) {
         s.surface = *opt.surface;
-        if (opt.surfaceByHand) s.surface.others.clear(), s.surface.mirror = s.surface.faint = false;   // (the user has decided)
+        if (opt.surfaceByHand) s.surface.others.clear(), s.surface.mirror = s.surface.faint = s.surface.unseen = false;   // (the user has decided)
     } else {
         // corners at each blob's own threshold (half-way between its darkest pixels and the background around
         // it), so they do not move when the picture is cropped or the stage is out of view

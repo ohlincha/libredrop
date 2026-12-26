@@ -1007,6 +1007,10 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 3.5);
         addCheck(a, opt.baseline && std::abs(yl->mean() - 90) < 4 ? Check::Error : Check::Warning, QStringLiteral("mirror"), QString::fromUtf8(kMirror));
     }
+    if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.unseen && yl && yl->ok && yl->mean() > 80 && yl->mean() < 106) {   // (no corner at the contact points either)
+        a.angleUncertainty = std::hypot(a.angleUncertainty, 3.0);
+        addCheck(a, Check::Warning, QStringLiteral("nosurface"), QStringLiteral("No surface seen. A hanging or falling drop has no contact angle."));
+    }
     if (!a.baseline.others.empty()) {   // the angle that the other lines would give
         const AngleResult* own = a.method(QStringLiteral("young-laplace"));
         double most = 0;
@@ -1038,6 +1042,7 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
     Baseline line;
     line.faintly = m.misfit > 0.01;
     line.p0 = m.p0, line.angle = m.angle, line.found = line.reflection = line.mirror = true;
+    line.unseen = !m.seen() && m.strength > 0.95;
     if (!m.sure()) line.others = {m.low, m.high};
     if (!edge.found) return line;
     const double gap = edge.p0.y + std::tan(edge.angle) * (m.p0.x - edge.p0.x) - m.p0.y;
@@ -1061,6 +1066,7 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
         const AngleResult* f = a.method(QStringLiteral("young-laplace"));
         return a.ok && f && f->ok && !a.hasCheck(QStringLiteral("stretched")) ? f->rmsPx : 99.0;
     };
+    if (apart && (line.unseen || misfit(onLine) < 99)) return line;   // (light right across below it: it does not stand on the edge)
     if (apart || m.seen()) return misfit(onLine) > 1.5 * misfit(onEdge) + 0.3 ? edge : line;   // (nothing floats; what hangs from a needle has no such twin below its middle)
     const double e = misfit(onEdge), l = misfit(onLine);
     if (l > (onEdge.needleTouches ? 0.3 : 0.5) * e) {   // (a needle pulls the drop out of shape)

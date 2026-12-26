@@ -20,6 +20,9 @@ Some numbers of earlier versions could be wrong. Analyse these pictures again; e
   mirror image or between, and the angle was then 20–60° too high. Weak mirror images, and needles in the drop, are measured more often. Where the
   picture does not decide, a warning says what to do, and the angle has a large ± or is not given. This holds for single pictures, videos,
   series and the live view.
+- Reflecting sample above a dark stage: a tilted stage, or one that hides part of the mirror image, no longer takes the baseline to the stage.
+- A hanging or falling drop was measured as a drop of about 90° on a surface. Now there is a warning: "No surface seen."
+- Clear, very round drops with a bright middle: the baseline is not put through the widest place.
 - A drop cut off at the top is no longer taken for the needle when the scale is set.
 - The ± is a little smaller, as the angles are better.
 - The exported table has a last column, `message`: what is wrong and what to do, as in the window.

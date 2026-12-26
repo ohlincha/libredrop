@@ -127,6 +127,44 @@ private slots:
         }
         QVERIFY(ok);
     }
+    // A drop in the air has no contact angle: a warning, or none given; never a number alone. (Round, it looks like a drop of
+    // 90 degrees with its mirror image.)
+    void dropsInTheAir() {
+        auto silent = [](const GrayImage& im, const char* what, double p, double q) {
+            const DropAnalysis a = analyzeDrop(im);
+            const Scene s = analyzeScene(im);
+            auto alone = [](const DropAnalysis& d) { return usable(d) && !d.hasCheck(QStringLiteral("nosurface")) && !d.hasCheck(QStringLiteral("mirror")) && !d.hasCheck(QStringLiteral("stretched")) && !d.hasCheck(QStringLiteral("unsure")); };
+            const bool bad = alone(a) || (s.drops.size() == 1 && alone(s.drops[0].a));
+            if (bad) qWarning("%s %.2f %.0f: %.1f without a warning", what, p, q, angleOf(a));
+            return int(bad);
+        };
+        int bad = 0;
+        for (double sample : {0.0, 60.0}) {
+            for (double q : {0.9, 1.0, 1.05, 1.12})
+                for (double size : {44.0, 90.0}) {
+                    KnownFree d;
+                    d.a = size, d.b = size * q, d.y0 = 200.4, d.sample = sample, d.needle = size > 50 ? 18 : 0;
+                    bad += silent(draw(d), "falling", q, sample);
+                }
+            for (double beta : {-0.05, -0.15, -0.25}) {
+                KnownPendant d;
+                d.beta = beta, d.b = 70, d.neck = 0.4, d.gap = sample;
+                bad += silent(draw(d), "hanging", beta, sample);
+            }
+        }
+        QCOMPARE(bad, 0);
+    }
+    // The light through the middle of a clear drop, and light that falls off downwards, are no surface.
+    void clearRoundDropOnDarkSample() {
+        for (double t : {125.0, 147.0, 155.0})
+            for (double spot : {0.2, 0.46})
+                for (double fall : {0.0, 0.25}) {
+                    KnownDrop d;
+                    d.left = d.right = t, d.half = 85, d.spot = spot, d.fall = fall, d.baseY = 390.4, d.bond = 0.02;
+                    const DropAnalysis a = analyzeDrop(draw(d));
+                    QVERIFY2(!a.baseline.mirror && std::abs(angleOf(a) - t) < 4, qPrintable(QStringLiteral("%1 deg, spot %2, fall %3: %4").arg(t).arg(spot).arg(fall).arg(angleOf(a))));
+                }
+    }
     void cutAtTheTop() {   // 2: not a needle; the user is told
         for (double cut : {5.0, 13.0, 60.0, 150.0}) {
             KnownDrop d;
