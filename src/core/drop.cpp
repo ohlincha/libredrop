@@ -881,7 +881,10 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         bondPerPx2 = opt.densityDiff * 9.81 * m * m / (opt.surfaceTension * 1e-3);
     }
     const YLFit yl = youngLaplaceMethod(P, circle, bondPerPx2);
-    if ((a.needleTouches || a.hasCheck(QStringLiteral("top"))) && (yl.r.ok || circ.ok)) vmax = a.heightPx = yl.r.ok ? yl.top : circle.vc + circle.R;   // (the top is not seen)
+    if (const bool cut = a.hasCheck(QStringLiteral("top")); (a.needleTouches || cut) && (yl.r.ok || circ.ok)) {   // (the top is not seen)
+        const double top = yl.r.ok ? yl.top : circle.vc + circle.R;
+        if (cut || top < vmax + 0.8 * a.needleWidthPx + 2) vmax = a.heightPx = top;   // (no more than the needle can hide)
+    }
     const AngleResult tang = tangentMethod(P, yl.r.ok ? yl.r : circ, vmax, opt.minHeightPx);
 
     AngleResult hw;

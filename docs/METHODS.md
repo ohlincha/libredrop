@@ -51,13 +51,18 @@ Plots and summaries use the Young–Laplace angle, else the tangent, else the ci
 - A static contact angle on a real surface lies between the advancing and receding angles [5]. Report the mean ± SD
   of several drops on fresh spots (the manual suggests three or more), with the volume and the time after
   deposition.
+- With a needle in the drop, or the top cut off by the image edge, the height is that of the fitted shape. Liquid that climbs the needle
+  is left out. Without a needle and with the whole drop in the picture the angle is still better.
+- "Outline taller than a drop's on a surface": gravity only flattens a drop that stands on a surface. Check the baseline, above all near
+  90° on a reflecting surface; withdraw the needle.
 - Below about 10° small baseline errors dominate; compare with the height–width angle in the exported table.
 
 ## Surface tension (pendant drop, command line)
 
 `LibreDropCLI pendant` fits a drop hanging from the needle with the same equation (β < 0): γ = Δρ g b²/|β|, so the
 image scale and the density difference must be known (default 997 kg/m³, water against air) [2]. With the needle's
-outer diameter given, its width in the image checks the scale (warning above 3 % difference). The Worthington number
+outer diameter given, its width in the image checks the scale (warning above 3 % difference). The volume counts from the
+needle's end, where the outline leaves the needle's width, also when the drop is narrower than the needle there. The Worthington number
 Wo = Δρ g V / (π γ D<sub>needle</sub>) [6] tells how much gravity deforms the drop: the larger, the better
 determined γ; LibreDrop warns below 0.2, where the drop is nearly a sphere. In the program window the pendant drop
 only calibrates the scale from the needle.

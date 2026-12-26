@@ -1,5 +1,19 @@
 # Versions
 
+## 0.3.3
+
+Some numbers of earlier versions could be wrong. Analyse these pictures again; everything else stays as it was.
+
+- Needle in the drop: the height and the height–width angle were too low (the needle hides the top); on a tilted surface, a wide needle
+  could cut the outline off near the surface; liquid climbing the needle could spoil the angle, the height and the volume.
+- Drop cut off at the top of the picture: it was taken for a drop with a needle, and its height was too low. Now there is a warning, and the
+  height comes from the sides.
+- Hanging drops: the needle's end was found too low, above all where the drop is narrower than its needle first. The volume and the
+  Worthington number were too small (by up to a third); the surface tension hardly changes.
+- Above 150° the tangent method has enough points; before, it gave no angle or a scattered one.
+- The ± of angles below 12° and above 168° was too small.
+- Young–Laplace: no negative Bond number for a drop on a surface. An outline taller than a drop's gives a warning.
+
 ## 0.3.2 (25 December 2026)
 
 - Every control of the window has a command: `LibreDropCLI --remote help`, for scripts and AI assistants.
