@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "mirror.h"
 
 #include "film.h"
 #include "landing.h"
@@ -786,6 +787,20 @@ Scene filmScene(const GrayImage& im, const SceneOptions& opt, std::vector<FilmDr
     return s;
 }
 
+// Live: is the surface still where it was in the picture before?
+bool sameMirror(const GrayImage& im, const SceneOptions& opt, Scene* s) {
+    if (im.w < 50 || im.h < 50 || !opt.before->mirror || opt.before->faintly) return false;
+    const double T = 0.5 * (percentile(im, 0.02) + percentile(im, 0.98));
+    const MirrorLine m = findMirrorLine(im, T, &*opt.before);
+    if (!m.found || m.misfit > 0.01) return false;
+    SceneOptions o = opt;
+    o.surface = opt.before;   // (with its doubts)
+    o.surface->p0 = m.p0, o.surface->angle = m.angle;
+    *s = flatScene(im, o);
+    s->surfaceVotes = 2;
+    return s->drops.size() == 1 && s->drops[0].a.ok;
+}
+
 // One drop on a reflecting surface: the line about which drop and mirror image are alike, as in analyzeDrop.
 void mirrorScene(const GrayImage& im, const SceneOptions& opt, Scene* s) {
     if (s->drops.size() > 1) return;
@@ -807,9 +822,10 @@ void mirrorScene(const GrayImage& im, const SceneOptions& opt, Scene* s) {
 
 Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
     std::vector<FilmDrop> doubtful;
+    if (Scene same; opt.before && !opt.surface && sameMirror(im, opt, &same)) return same;
     Scene s = filmScene(im, opt, &doubtful);
     if (opt.surfaceByHand || s.background < 60 || s.background - s.dark < 30) return s;
-    if (!opt.surface) mirrorScene(im, opt, &s);
+    if (!opt.surface && !(opt.before && !opt.before->mirror)) mirrorScene(im, opt, &s);
     if (s.drops.size() == 1 && usable(s.drops[0].a)) return s;
     const SetupView v = lookAtSetup(im);
     if (!v.needle) return s;

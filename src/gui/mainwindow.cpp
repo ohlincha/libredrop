@@ -1597,7 +1597,9 @@ void MainWindow::setPlaying(bool on) {
         playClock_.restart();
         playTimer_->start();
     } else {
+        const bool was = playTimer_->isActive();
         playTimer_->stop();
+        if (was && !haveResult_) showFrame(slider_->value());   // (measured on its own, not from the picture before)
     }
     playButton_->setIcon(style()->standardIcon(on ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
 }
@@ -1626,6 +1628,8 @@ void MainWindow::showFrame(int index) {
     ld::SceneOptions so = options().scene;
     if (manualSurface_ && baseByHand_->isChecked()) so.surface = manualSurface_, so.surfaceByHand = true;   // as it will be
     else if (haveResult_ && result_.surface.found) so.surface = result_.surface, so.surfaceByHand = resultByHand_;
+    else if (playTimer_->isActive() && surfaceClock_.isValid() && surfaceClock_.elapsed() < 1000) so.before = surfaceBefore_;   // (a picture that stands still is always looked at anew)
+    if (!so.before) surfaceClock_.start();
     QPointer<MainWindow> self(this);
     (void)QtConcurrent::run([=] {
         ld::GrayImage g;
@@ -1652,6 +1656,7 @@ void MainWindow::showFrame(int index) {
 void MainWindow::frameReady(const QString& path, int generation, int index, const QImage& image, const std::optional<ld::Scene>& scene) {
     // Shown even when a later frame is wanted already: on a slow computer playing would show no picture at all otherwise
     frameBusy_ = false;
+    surfaceBefore_ = path == path_ && scene && scene->ok && scene->surface.found && scene->drops.size() == 1 ? std::optional(scene->surface) : std::nullopt;
     const int next = std::exchange(pendingFrame_, -1);
     if (path == path_ && generation == frameGeneration_) displayFrame(index, image, scene);
     if (next >= 0) showFrame(next);

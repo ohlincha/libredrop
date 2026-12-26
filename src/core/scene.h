@@ -45,6 +45,7 @@ struct SceneDrop {
 struct SceneOptions {
     DropOptions drop;                    // its baseline is ignored; the surface is used
     std::optional<Baseline> surface;     // fixed surface (video); otherwise found in this frame
+    std::optional<Baseline> before;      // live view and playing: the surface of the picture just before; a mirror image is looked for near it only
     bool surfaceByHand = false;          // the surface was set by hand: every drop uses it (also on an opaque sample)
     int minPixels = 150;                 // smaller blobs are specks
     double minHeightPx = 4;              // drops must rise this far above the surface

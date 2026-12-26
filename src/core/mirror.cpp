@@ -70,7 +70,7 @@ struct Fold {
 
 }  // namespace
 
-MirrorLine findMirrorLine(const GrayImage& full, double T) {
+MirrorLine findMirrorLine(const GrayImage& full, double T, const Baseline* before) {
     MirrorLine out;
     // what is dark right across at the bottom (the stage) shows no mirror image
     int bottom = full.h;
@@ -135,12 +135,18 @@ MirrorLine findMirrorLine(const GrayImage& full, double T) {
     };
     const Fold coarse = fold(small, f), fine = fold(f > 1 ? full : soft, 1);
     // every line, level or tilted up to 5 degrees
-    const double y0 = top + 5, y1 = std::min(bottom - 5.0, last + 6.0);
+    double y0 = top + 5, y1 = std::min(bottom - 5.0, last + 6.0);
+    int t0 = -5, t1 = 5;
+    if (before) {
+        const double y = before->p0.y + std::tan(before->angle) * (0.5 * (fine.x0 + fine.x1) - before->p0.x), t = before->angle * kDeg;
+        y0 = std::max(y0, y - 3 * f - 1), y1 = std::min(y1, y + 3 * f + 1);
+        t0 = std::max(-5, int(std::floor(t))), t1 = std::min(5, int(std::ceil(t)));
+    }
     struct Try { double y, angle, misfit; };
     std::vector<Try> tries;
     for (double y = y0; y <= y1; y += f) {
         Try best{y, 0, 1};
-        for (int t = -5; t <= 5; ++t)
+        for (int t = t0; t <= t1; ++t)
             if (const double m = coarse.at(y / f, t / kDeg).misfit; m < best.misfit) best = {y, t / kDeg, m};
         tries.push_back(best);
     }

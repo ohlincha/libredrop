@@ -162,6 +162,8 @@ private:
     std::vector<double> needleSeen_;
     QElapsedTimer needleClock_;
     QElapsedTimer setupClock_, hintClock_;
+    QElapsedTimer surfaceClock_;                   // since the surface was last looked for in the whole picture
+    std::optional<ld::Baseline> surfaceBefore_;    // of the last picture
     ld::SteadyHint hint_;                                 // needle and sample before recording
     double liveScale() const;                             // px/mm from the needle, else the kept/built-in one
     void showScale();

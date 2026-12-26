@@ -22,6 +22,7 @@ struct MirrorLine {
     bool seen() const { return found && (step > 5 || beside > 5); }   // more than symmetry tells: a step or an edge
 };
 
-MirrorLine findMirrorLine(const GrayImage& im, double T);
+// before: the line of the picture just before; only lines close to it are tried.
+MirrorLine findMirrorLine(const GrayImage& im, double T, const Baseline* before = nullptr);
 
 }  // namespace ld

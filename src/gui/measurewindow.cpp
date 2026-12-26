@@ -624,7 +624,9 @@ void MeasureWindow::frameReady() {
     double density = 0, tension = 0;   // (no liquid named: water's)
     if (const QString l = liquid_->currentText().trimmed(); !l.isEmpty() && !(ctx_.liquidValues && ctx_.liquidValues(l, &density, &tension)))
         density = tension = -1;
-    preview_.setFuture(QtConcurrent::run([f = std::move(f), analyse, opts, scale, measureNeedle, lookSetup, needleMm, volume, density, tension]() {
+    const std::optional<ld::Baseline> before = surfaceClock_.isValid() && surfaceClock_.elapsed() < 1000 ? surfaceBefore_ : std::nullopt;   // (looked for anew every second)
+    if (!before) surfaceClock_.start();
+    preview_.setFuture(QtConcurrent::run([before, f = std::move(f), analyse, opts, scale, measureNeedle, lookSetup, needleMm, volume, density, tension]() {
         Preview p;
         p.image = QImage::fromData(f.jpeg, "JPEG").convertToFormat(QImage::Format_Grayscale8);
         if (p.image.isNull()) return p;
@@ -645,6 +647,7 @@ void MeasureWindow::frameReady() {
             o.drop.staticMeasurement = false;
             o.minHeightPx = std::max(o.minHeightPx, 0.015 * g.h);   // live: only drops that clearly stand up, not specks
             o.minWidthPx = std::max(o.minWidthPx, 0.03 * g.w);
+            o.before = before;
             p.scene = ld::analyzeScene(g, o);
         }
         return p;
@@ -654,6 +657,7 @@ void MeasureWindow::frameReady() {
 void MeasureWindow::previewDone() {
     if (previewSource_ != source_) return;
     const Preview p = preview_.result();
+    surfaceBefore_ = p.scene && p.scene->ok && p.scene->surface.found && p.scene->drops.size() == 1 ? std::optional(p.scene->surface) : std::nullopt;
     if (!p.image.isNull()) {
         QList<int> ids;
         if (p.scene)
