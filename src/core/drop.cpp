@@ -465,7 +465,7 @@ double profileDistance(const Profile& pr, double x, double z) {
 
 struct YLFit {
     AngleResult r;
-    double b = 0, bond = 0, volume = 0;
+    double b = 0, bond = 0, volume = 0, top = 0;   // top: the apex above the baseline
     std::vector<Pt> curve;   // the fitted profile, baseline frame, left contact → apex → right contact
 };
 
@@ -506,7 +506,7 @@ YLFit youngLaplaceMethod(const std::vector<Pt>& Pall, const Circle& c, double bo
     out.r.rmsPx = std::sqrt(res(p).squaredNorm() / double(P.size()));
     out.r.ok = b > 0 && std::isfinite(ph);
     out.b = b;
-    out.bond = bond;
+    out.bond = bond, out.top = H;
     out.volume = v * b * b * b;
     std::vector<Pt> half;
     for (std::size_t i = 0; i < pr.Z.size() && pr.Z[i] <= H / b; i += 4) half.push_back({pr.X[i] * b, H - pr.Z[i] * b});
@@ -853,6 +853,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         bondPerPx2 = opt.densityDiff * 9.81 * m * m / (opt.surfaceTension * 1e-3);
     }
     const YLFit yl = youngLaplaceMethod(P, circle, bondPerPx2);
+    if (a.needleTouches && (yl.r.ok || circ.ok)) vmax = a.heightPx = yl.r.ok ? yl.top : circle.vc + circle.R;   // (the needle hides the top)
     const AngleResult tang = tangentMethod(P, yl.r.ok ? yl.r : circ, vmax, opt.minHeightPx);
 
     AngleResult hw;
