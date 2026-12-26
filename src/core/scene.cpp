@@ -340,7 +340,8 @@ bool steepSide(const std::vector<int>& top, const std::vector<double>& ref, int 
 
 std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
     std::vector<double> ys, as;
-    int reflecting = 0;
+    std::vector<double> low, high;
+    int reflecting = 0, mirror = 0;
     const double x = found.empty() ? 0 : found.front().surface.p0.x;
     std::vector<std::pair<Pt, double>> pts;
     for (const Scene& s : found)
@@ -348,6 +349,9 @@ std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
             ys.push_back(s.surface.p0.y + std::tan(s.surface.angle) * (x - s.surface.p0.x));
             as.push_back(s.surface.angle);
             reflecting += s.surface.reflection ? 1 : -1;
+            mirror += s.surface.mirror;
+            if (const auto& o = s.surface.others; s.surface.mirror && !o.empty())
+                low.push_back(std::min(0.0, *std::min_element(o.begin(), o.end()))), high.push_back(std::max(0.0, *std::max_element(o.begin(), o.end())));
             pts.insert(pts.end(), s.surfaceCorners.begin(), s.surfaceCorners.end());
         }
     if (ys.empty()) return std::nullopt;
@@ -370,6 +374,8 @@ std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
     bl.angle = std::atan(b);
     bl.found = true;
     bl.reflection = reflecting > 0;
+    bl.mirror = 2 * mirror > int(ys.size());
+    if (bl.mirror && 2 * int(low.size()) > mirror) bl.others = {median(low), median(high)};   // (most pictures do not decide)
     return bl;
 }
 
@@ -401,6 +407,7 @@ Scene flatScene(const GrayImage& im, const SceneOptions& opt) {
     // surface: the line through one blob's corners that most other blobs' corners agree with
     if (opt.surface) {
         s.surface = *opt.surface;
+        if (opt.surfaceByHand) s.surface.others.clear(), s.surface.mirror = s.surface.faint = false;   // (the user has decided)
     } else {
         // corners at each blob's own threshold (half-way between its darkest pixels and the background around
         // it), so they do not move when the picture is cropped or the stage is out of view
@@ -564,7 +571,7 @@ Scene flatScene(const GrayImage& im, const SceneOptions& opt) {
             const int y = int(std::floor(lineY(s.surface, x))) - 2;
             touches = y >= 0 && y < im.h && lab[std::size_t(y) * im.w + x] == b.id;
         }
-        if (x1 < 0 || rise < opt.minHeightPx || x1 - x0 + 1 < opt.minWidthPx || !touches || !(below || !opt.surface || opt.surfaceByHand)) continue;
+        if (x1 < 0 || rise < opt.minHeightPx || x1 - x0 + 1 < opt.minWidthPx || !touches || !(below || !opt.surface || opt.surfaceByHand || opt.surface->mirror)) continue;
         spans.push_back({&c, x0, x1, rise});
     }
     // drops joined to an opaque substrate: where the band's top edge rises above the surface
@@ -779,12 +786,30 @@ Scene filmScene(const GrayImage& im, const SceneOptions& opt, std::vector<FilmDr
     return s;
 }
 
+// One drop on a reflecting surface: the line about which drop and mirror image are alike, as in analyzeDrop.
+void mirrorScene(const GrayImage& im, const SceneOptions& opt, Scene* s) {
+    if (s->drops.size() > 1) return;
+    const Baseline line = findSurface(im, s->threshold, opt.drop);
+    if (!line.found || !line.mirror) return;
+    SceneOptions o = opt;
+    o.surface = line;
+    Scene m = flatScene(im, o);
+    if (m.drops.size() != 1) return;
+    const bool plain = !line.faintly && usable(m.drops[0].a) && !lookAtSetup(im).sheet, other = !s->surface.reflection && !s->drops.empty() && usable(s->drops[0].a);
+    if (!plain && other) return;   // (a film, or a dark sample)
+    const SceneDrop& d = m.drops[0];
+    for (double x : {d.xc - 0.5 * d.width, d.xc + 0.5 * d.width}) m.surfaceCorners.push_back({{x, lineY(line, x)}, 1.0});
+    m.surfaceVotes = 2;
+    *s = std::move(m);
+}
+
 }  // namespace
 
 Scene analyzeScene(const GrayImage& im, const SceneOptions& opt) {
     std::vector<FilmDrop> doubtful;
     Scene s = filmScene(im, opt, &doubtful);
     if (opt.surfaceByHand || s.background < 60 || s.background - s.dark < 30) return s;
+    if (!opt.surface) mirrorScene(im, opt, &s);
     if (s.drops.size() == 1 && usable(s.drops[0].a)) return s;
     const SetupView v = lookAtSetup(im);
     if (!v.needle) return s;

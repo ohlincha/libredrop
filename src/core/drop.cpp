@@ -996,7 +996,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 0.2 * yl.stretched);
     } else if (yl.r.ok && yl.stretched > 3) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, yl.stretched);
-        const bool refuse = a.baseline.reflection && !opt.baseline;   // (its waist can be taken wrongly; an uneven drop on a film can look so, too)
+        const bool refuse = a.baseline.reflection && !opt.baselineByHand && (!opt.baseline || opt.baseline->mirror);   // (its waist can be taken wrongly; an uneven drop on a film can look so, too)
         addCheck(a, refuse ? Check::Error : Check::Warning, QStringLiteral("stretched"),
                  refuse ? QStringLiteral("Outline taller than a drop's on a surface: the baseline is in the wrong place. Set baseline by hand.")
                         : QStringLiteral("Outline taller than a drop's on a surface. Check the baseline; set it by hand if it is not at the contact points."));
@@ -1155,6 +1155,12 @@ DropAnalysis analyzeOne(const GrayImage& im, const DropOptions& opt, bool* film)
 }
 
 }  // namespace
+
+Baseline findSurface(const GrayImage& im, double threshold, const DropOptions& opt) {
+    DropOptions o = opt;
+    o.baseline.reset();
+    return chooseBaseline(im, threshold, o);
+}
 
 DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
     bool film = false;

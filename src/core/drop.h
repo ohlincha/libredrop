@@ -103,4 +103,7 @@ struct DropAnalysis {
 
 DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt = {});
 
+// The surface of a whole picture with one drop, as analyzeDrop takes it.
+Baseline findSurface(const GrayImage& im, double threshold, const DropOptions& opt = {});
+
 }  // namespace ld
