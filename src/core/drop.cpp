@@ -724,7 +724,8 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     bool cutTop = false;
     if (top >= 0 && baseY(top) > 20 && g.at(top, 8) < T && g.at(top, 16) < T) {
         const double w0 = topRun(top, 0), first = topRun(top, 8) - w0, then = topRun(top, 16) - w0 - first;
-        cutTop = (first > 2.5 && first >= then - 1) || w0 > 0.85 * (x1 - x0 + 1);
+        cutTop = (first > 2.5 && first >= then - 1) ||
+                 (w0 > 0.85 * (x1 - x0 + 1) && std::abs(topRun(top, int(baseY(top) / 2)) - w0) > 4);   // (cut near its widest row; a wide needle stays as wide)
     }
     if (cutTop)   // (the sides below give the angle all the same)
         addCheck(a, Check::Warning, QStringLiteral("top"),
