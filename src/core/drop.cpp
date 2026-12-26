@@ -779,7 +779,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         std::size_t widest = 0;
         for (std::size_t i = 0; i < rows.size(); ++i)
             if (std::isfinite(rows[i].l) && std::isfinite(rows[i].r) &&
-                (!std::isfinite(rows[widest].l) || rows[i].r - rows[i].l > rows[widest].r - rows[widest].l))
+                (!std::isfinite(rows[widest].l) || !std::isfinite(rows[widest].r) || rows[i].r - rows[i].l > rows[widest].r - rows[widest].l))
                 widest = i;
         for (std::size_t i = widest; i < rows.size(); ++i)
             if (rows[i].r - rows[i].l < 1.6 * a.needleWidthPx) {
