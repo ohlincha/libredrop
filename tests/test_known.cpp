@@ -42,8 +42,9 @@ private slots:
             d.baseY = d.high - cut;
             const DropAnalysis a = look(d);
             QVERIFY(!a.needleTouches);
-            QVERIFY(a.hasCheck(QStringLiteral("border")) || !a.ok);
-            QVERIFY(!usable(a));
+            QVERIFY(a.hasCheck(QStringLiteral("top")));
+            QVERIFY(std::abs(angleOf(a) - 135) < 1);
+            QVERIFY(std::abs(a.heightPx - d.high) < 2);
         }
         KnownDrop d;   // a needle whose drop nearly reaches the frame's edge stays one
         d.left = d.right = 120, d.needle = 30, d.climb = 10;

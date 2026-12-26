@@ -716,7 +716,10 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         const double w0 = topRun(top, 0), first = topRun(top, 8) - w0, then = topRun(top, 16) - w0 - first;
         cutTop = (first > 2.5 && first >= then - 1) || w0 > 0.85 * (x1 - x0 + 1);
     }
-    if (x0 == 0 || x1 == im.w - 1 || cutTop)
+    if (cutTop)   // (the sides below give the angle all the same)
+        addCheck(a, Check::Warning, QStringLiteral("top"),
+                 QStringLiteral("Top of the drop cut off by the image edge; height and volume are calculated from the sides. Move the camera or use a smaller drop."));
+    if (x0 == 0 || x1 == im.w - 1)
         addCheck(a, Check::Error, QStringLiteral("border"),
                  QStringLiteral("Cut off by the image edge. Move the sample or use a smaller drop."));
 
@@ -855,7 +858,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         bondPerPx2 = opt.densityDiff * 9.81 * m * m / (opt.surfaceTension * 1e-3);
     }
     const YLFit yl = youngLaplaceMethod(P, circle, bondPerPx2);
-    if (a.needleTouches && (yl.r.ok || circ.ok)) vmax = a.heightPx = yl.r.ok ? yl.top : circle.vc + circle.R;   // (the needle hides the top)
+    if ((a.needleTouches || a.hasCheck(QStringLiteral("top"))) && (yl.r.ok || circ.ok)) vmax = a.heightPx = yl.r.ok ? yl.top : circle.vc + circle.R;   // (the top is not seen)
     const AngleResult tang = tangentMethod(P, yl.r.ok ? yl.r : circ, vmax, opt.minHeightPx);
 
     AngleResult hw;
