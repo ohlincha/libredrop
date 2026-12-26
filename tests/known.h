@@ -19,6 +19,9 @@ struct KnownDrop {
     double needle = 0, climb = 0;            // needle in the drop: its width, how high the liquid climbs it (px)
     bool freeNeedle = false;                 // the needle hangs above the drop instead
     bool mirror = false;                     // light surface with the drop's mirror image
+    double strength = 1, shade = 0, line = 0;   // of the mirror image (part of the drop's contrast); light lost on the surface (part); a line along the surface's edge (grey levels)
+    double dust = 0, dustX = 0;              // a dark grain beside the drop: radius, where (px from the middle of the base)
+    double stage = 12;                       // rows of dark stage at the bottom of the picture
     double blur = 1, noise = 1, uneven = 0;  // px, grey levels, light lost at one side (part)
     unsigned seed = 1;
     // calculated by draw():
@@ -67,14 +70,17 @@ inline ld::GrayImage draw(KnownDrop& d) {
     const double nx = d.x0 + shift * ca + h * sa;
     for (int y = 0; y < d.height; ++y)
         for (int x = 0; x < d.width; ++x) {
-            int dark = 0;
+            double dark = 0;
             for (int j = 0; j < 9; ++j) {
                 const double px = x + (j % 3 - 1) / 3.0 - d.x0, py = y + (j / 3 - 1) / 3.0 - d.baseY;
                 const double u = px * ca + py * sa, v = px * sa - py * ca;
-                bool in = v < 0 ? (!d.mirror || inDrop(u, -v) || y > d.height - 12) : inDrop(u, v);
+                const bool below = v < 0 && d.mirror && y <= d.height - d.stage, grain = d.dust > 0 && std::hypot(u - d.dustX, std::abs(v) - d.dust) < d.dust;
+                bool in = v < 0 ? (!d.mirror || y > d.height - d.stage) : grain || inDrop(u, v);
                 if (d.needle > 0 && std::abs(px + d.x0 - nx) < d.needle / 2)   // (upright)
                     in |= d.freeNeedle ? v > h + 30 : v > 0.6 * h;
-                dark += in;
+                if (below && !in) dark += grain || inDrop(u, -v) ? 1 - (1 - d.strength) * (1 - d.shade) : d.shade;
+                else dark += in;
+                if (d.line != 0 && !in && std::abs(v) < 1.5) dark = std::clamp(dark - d.line / 190, dark > 0.5 ? dark - 0.5 : 0.0, dark + 1);
             }
             im.at(x, y) = float(210 - 190 * dark / 9.0);
         }
