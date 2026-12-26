@@ -337,15 +337,20 @@ private slots:
         const auto normal = qScopeGuard([] { qunsetenv("LIBREDROP_SLOW_FRAMES"); });
         QVERIFY(good(again, "play"));
         QTest::qWait(60);
-        QVERIFY(good(again, "baseline 10 300 500 300") && good(again, "play"));
+        QVERIFY(good(again, "baseline 10 300 500 300"));
         auto* view = again.findChild<FrameView*>();
-        QVERIFY(view);
+        auto* label = again.findChild<QLabel*>("frameTime");
+        QVERIFY(view && label);
+        const QString old = label->text();   // the picture shown when the line was set stays until the next one is measured
+        QVERIFY(good(again, "play"));
         int seen = 0;
-        for (int i = 0; i < 40; ++i) {
+        QElapsedTimer t;
+        t.start();
+        while (seen < 20 && t.elapsed() < 60000) {
             QTest::qWait(50);
-            if (view->scene() && ++seen) QCOMPARE(view->scene()->surface.p0.y + std::tan(view->scene()->surface.angle) * (255 - view->scene()->surface.p0.x), 300.0);
+            if (label->text() != old && view->scene() && ++seen) QCOMPARE(view->scene()->surface.p0.y + std::tan(view->scene()->surface.angle) * (255 - view->scene()->surface.p0.x), 300.0);
         }
-        QVERIFY(seen > 5);
+        QVERIFY(seen >= 20);
         QVERIFY(good(again, "stop") && good(again, "baseline auto"));
         drive(again, "stop");
     }
