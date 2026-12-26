@@ -992,10 +992,14 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         addCheck(a, Check::Info, QStringLiteral("lowangle"),
                  QStringLiteral("Angle below 10°. Use the height–width angle."));
     a.angleUncertainty = angleUncertaintyOf(a, baselineUncertainty(a, opt.sigmaL, opt.sigmaR));
-    if (yl.r.ok && yl.stretched > 3) {
+    // Taller than a drop on a surface can be: liquid pulled up by the needle (the shape without gravity gives the angle well),
+    // or, without a needle in it, a baseline in the wrong place.
+    if (yl.r.ok && yl.stretched > 3 && a.needleTouches) {
+        a.angleUncertainty = std::hypot(a.angleUncertainty, 0.2 * yl.stretched);
+    } else if (yl.r.ok && yl.stretched > 3) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, yl.stretched);
-        addCheck(a, Check::Warning, QStringLiteral("stretched"),
-                 QStringLiteral("Outline taller than a drop's on a surface. Check the baseline; withdraw the needle."));
+        addCheck(a, opt.baselineByHand ? Check::Warning : Check::Error, QStringLiteral("stretched"),
+                 QStringLiteral("Outline taller than a drop's on a surface: the baseline is in the wrong place. Set baseline by hand."));
     }
     if (const AngleResult& fit = yl.r.ok ? yl.r : circ; fit.ok && a.apexRadiusPx > 0 && fit.rmsPx > std::max(1.0, 0.01 * a.apexRadiusPx))   // the fit misses its outline
         a.angleUncertainty = std::hypot(a.angleUncertainty, 2 * fit.rmsPx / a.apexRadiusPx * kDeg);

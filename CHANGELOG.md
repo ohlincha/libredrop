@@ -12,7 +12,8 @@ Some numbers of earlier versions could be wrong. Analyse these pictures again; e
   Worthington number were too small (by up to a third); the surface tension hardly changes.
 - Above 150° the tangent method has enough points; before, it gave no angle or a scattered one.
 - The ± of angles below 12° and above 168° was too small.
-- Young–Laplace: no negative Bond number for a drop on a surface. An outline taller than a drop's gives a warning.
+- Young–Laplace: no negative Bond number for a drop on a surface. An outline taller
+  than a drop's gives no angle: the baseline is in the wrong place (some drops near 90° on reflecting surfaces, read far too high before).
 
 ## 0.3.2 (25 December 2026)
 

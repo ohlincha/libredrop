@@ -53,8 +53,8 @@ Plots and summaries use the Young–Laplace angle, else the tangent, else the ci
   deposition.
 - With a needle in the drop, or the top cut off by the image edge, the height is that of the fitted shape. Liquid that climbs the needle
   is left out. Without a needle and with the whole drop in the picture the angle is still better.
-- "Outline taller than a drop's on a surface": gravity only flattens a drop that stands on a surface. Check the baseline, above all near
-  90° on a reflecting surface; withdraw the needle.
+- "Outline taller than a drop's on a surface": gravity only flattens a drop that stands on a surface, so the baseline is in the wrong
+  place, most often near 90° on a reflecting surface. No angle is given; set the baseline by hand.
 - Below about 10° small baseline errors dominate; compare with the height–width angle in the exported table.
 
 ## Surface tension (pendant drop, command line)
