@@ -16,7 +16,11 @@ Some numbers of earlier versions could be wrong. Analyse these pictures again; e
   than a drop's gives a warning and a large ±, or no angle: the baseline is probably in the wrong place (some drops near 90° on reflecting surfaces, read far too high before).
 - Reflecting surfaces: the baseline is found from the symmetry of the drop and its mirror image, near 90° too. It could lie at the bottom of the
   mirror image or between, and the angle was then 20–60° too high. Weak mirror images, and needles in the drop, are measured more often. Where the
-  picture does not decide, a warning says what to do, and the angle has a large ± or is not given.
+  picture does not decide, a warning says what to do, and the angle has a large ± or is not given. This holds for single pictures, videos,
+  series and the live view.
+- A drop cut off at the top is no longer taken for the needle when the scale is set.
+- The ± is a little smaller, as the angles are better.
+- The exported table has a last column, `message`: what is wrong and what to do, as in the window.
 
 ## 0.3.2 (25 December 2026)
 

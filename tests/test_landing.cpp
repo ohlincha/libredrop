@@ -355,12 +355,12 @@ private slots:
         if (fall < 0) {   // bumps and curled ends of the film are not drops
             QCOMPARE(r.landing.kind, Landing::NoDrop);
             QVERIFY(r.tracks.empty() && back.drops.empty());
-            QVERIFY(csv.size() == 2 && csv[1].endsWith("no-drop"));
+            QVERIFY(csv.size() == 2 && csv[1].endsWith(",no-drop,"));
             return;
         }
         QCOMPARE(r.landing.kind, Landing::SoakedIn);
         QCOMPARE(int(r.tracks.size()), 1);
-        QVERIFY(csv.last().endsWith("soaked-in"));
+        QVERIFY(csv.last().contains(",soaked-in,"));
         const SeriesSet set = seriesOf(r, Units{0});
         int good = 0;
         for (std::size_t i = 0; i < set.drops[0].t.size(); ++i) {

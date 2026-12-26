@@ -98,7 +98,7 @@ QString tracksCsv(const VideoResult& r, const Units& u, const QList<int>& ids) {
                                side("height-width", true), num(u.len(a.baseWidthPx), 4), num(u.len(a.heightPx), 4),
                                num(u.vol(a.volumePx3), 5), num(a.bond, 4), yl && yl->ok ? num(yl->rmsPx, 2) : QString(),
                                num(u.len(p.drop.xc), 3), checks.join(QLatin1Char(';')), times(owner(t)),
-                               say.isEmpty() ? QString() : QLatin1Char('"') + say.join(QLatin1Char(' ')).replace(QLatin1Char('"'), QLatin1String("\"\"")) + QLatin1Char('"')}
+                               say.isEmpty() ? QString() : say.join(QLatin1Char(' ')).replace(QLatin1Char(','), QLatin1Char(';'))}
                        .join(QLatin1Char(','));
         }
     return out.join(QLatin1Char('\n')) + QLatin1Char('\n');

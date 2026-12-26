@@ -20,6 +20,12 @@ inline double needleWidthPx(const ld::GrayImage& g, int bottom = -1) {
     if (g.empty()) return std::nan("");
     const int h = bottom > 20 && bottom < g.h ? bottom : g.h;
     const ld::PendantResult r = ld::analyzePendant(ld::crop(g, 0, 0, g.w, h), {});
+    if (h > 17 && r.needleWidthPx > 2) {   // a drop cut off at the top gets wider from the first row on, fastest there; a needle does not
+        const double T = 0.5 * (ld::percentile(g, 0.02) + ld::percentile(g, 0.98));
+        auto dark = [&](int y) { int n = 0; for (int x = 0; x < g.w; ++x) n += g.at(x, y) < T; return double(n); };
+        const double first = dark(8) - dark(0), then = dark(16) - dark(8);
+        if (first > 2.5 && first >= then - 1) return std::nan("");
+    }
     return r.needleWidthPx > 2 ? r.needleWidthPx : std::nan("");
 }
 

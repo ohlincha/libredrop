@@ -8,6 +8,7 @@
 #include "gui/mainwindow.h"
 #include "gui/plotwidget.h"
 #include "gui/frameview.h"
+#include "gui/needle.h"
 #include "core/scene.h"
 #include "core/video.h"
 #include "known.h"
@@ -340,6 +341,14 @@ private slots:
         }
         QVERIFY(good(again, "stop") && good(again, "baseline auto"));
         drive(again, "stop");
+    }
+    // A drop cut off at the top is not the needle: the scale is not taken from it.
+    void aCutDropIsNoNeedle() {
+        KnownDrop d;
+        d.left = d.right = 80, d.bond = 0.53, d.baseY = 62.4, d.stage = 0;
+        QVERIFY(!std::isfinite(needleWidthPx(draw(d), 240)));
+        d.baseY = 330.4, d.needle = 24, d.climb = 6;
+        QVERIFY(std::abs(needleWidthPx(draw(d), 240) - 24) < 1);
     }
     void theSimulatorRecords() {
         MainWindow w;
