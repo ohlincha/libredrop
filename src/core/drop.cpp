@@ -466,6 +466,7 @@ double profileDistance(const Profile& pr, double x, double z) {
 struct YLFit {
     AngleResult r;
     double b = 0, bond = 0, volume = 0, top = 0;   // top: the apex above the baseline
+    double stretched = 0;    // the angle a fit with a negative Bond number would give differs by this much (degrees)
     std::vector<Pt> curve;   // the fitted profile, baseline frame, left contact → apex → right contact
 };
 
@@ -493,9 +494,13 @@ YLFit youngLaplaceMethod(const std::vector<Pt>& Pall, const Circle& c, double bo
     if (!fixed) step[3] = 1e-3;
     p = levenbergMarquardt(res, p, step, 60);
     const double b = p[2], H = p[1], bond = bondOf(p);
-    if (bond < 0) return youngLaplaceMethod(Pall, c, 0, true);   // (gravity does not stretch a drop that stands on a surface)
     const Profile pr = integrate(bond, M_PI - 1e-4, 0.002);
     double x, ph, v;
+    if (bond < 0) {   // gravity does not stretch a drop that stands on a surface
+        out = youngLaplaceMethod(Pall, c, 0, true);
+        if (out.r.ok && pr.atDepth(H / b, &x, &ph, &v)) out.stretched = std::abs(out.r.left - ph * kDeg);
+        return out;
+    }
     if (!pr.atDepth(H / b, &x, &ph, &v)) {
         out.r.note = QStringLiteral("the fitted shape does not reach the baseline");
         return out;
@@ -965,6 +970,11 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         addCheck(a, Check::Info, QStringLiteral("lowangle"),
                  QStringLiteral("Angle below 10°. Use the height–width angle."));
     a.angleUncertainty = angleUncertaintyOf(a, baselineUncertainty(a, opt.sigmaL, opt.sigmaR));
+    if (yl.r.ok && yl.stretched > 3) {
+        a.angleUncertainty = std::hypot(a.angleUncertainty, yl.stretched);
+        addCheck(a, Check::Warning, QStringLiteral("stretched"),
+                 QStringLiteral("Outline taller than a drop's on a surface. Check the baseline; withdraw the needle."));
+    }
     if (const AngleResult& fit = yl.r.ok ? yl.r : circ; fit.ok && a.apexRadiusPx > 0 && fit.rmsPx > std::max(1.0, 0.01 * a.apexRadiusPx))   // the fit misses its outline
         a.angleUncertainty = std::hypot(a.angleUncertainty, 2 * fit.rmsPx / a.apexRadiusPx * kDeg);
     if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.faint && yl && yl->ok && yl->mean() > 80 && yl->mean() < 97) {
