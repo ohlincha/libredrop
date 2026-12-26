@@ -14,6 +14,7 @@ struct MirrorLine {
     Pt p0;                     // on the surface, in the middle of the drop
     double angle = 0;          // radians, as in Baseline
     double low = 0, high = 0;  // the lines that explain the picture nearly as well: how far (px) above (< 0) and below p0
+    double width = 0;          // the drop's (px)
     double misfit = 1;         // between the halves (0: the same picture)
     double strength = 0;       // contrast of the mirror image, part of the drop's
     double beside = 0;         // the surface's edge beside the drop, seen on this line at both sides (grey levels)
@@ -21,6 +22,9 @@ struct MirrorLine {
     bool sure() const { return found && high - low < 8; }
     bool seen() const { return found && (step > 5 || beside > 5); }   // more than symmetry tells: a step or an edge
 };
+
+// The edge of a dark sample or stage, seen at the sides of the picture (drop.cpp).
+Baseline darkEdge(const GrayImage& im, double T);
 
 // before: the line of the picture just before; only lines close to it are tried.
 MirrorLine findMirrorLine(const GrayImage& im, double T, const Baseline* before = nullptr);

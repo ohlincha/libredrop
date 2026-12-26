@@ -23,6 +23,9 @@ struct KnownDrop {
     double dust = 0, dustX = 0;              // a dark grain beside the drop: radius, where (px from the middle of the base)
     double stage = 12;                       // rows of dark stage at the bottom of the picture
     double blur = 1, noise = 1, uneven = 0;  // px, grey levels, light lost at one side (part)
+    double stageTilt = 0;                    // of the dark stage below a reflecting surface, degrees
+    double spot = 0, spotV = 0;              // the light seen through the middle of a clear drop: radius, how far above the widest row (parts of the half width)
+    double fall = 0;                         // light lost from the top of the picture to its bottom (part)
     unsigned seed = 1;
     // calculated by draw():
     double volume = 0, base = 0, high = 0;   // px³, px, px
@@ -67,15 +70,20 @@ inline ld::GrayImage draw(KnownDrop& d) {
         return false;
     };
     GrayImage im(d.width, d.height);
-    const double nx = d.x0 + shift * ca + h * sa;
+    const double nx = d.x0 + shift * ca + h * sa, st = std::tan(d.stageTilt * M_PI / 180);
+    double widest = 0;                       // height of the widest row
+    for (std::size_t i = 0, w = 0; i < side[0].w.size(); ++i)
+        if (side[0].w[i] > side[0].w[w]) w = i, widest = double(i) / 4;
     for (int y = 0; y < d.height; ++y)
         for (int x = 0; x < d.width; ++x) {
             double dark = 0;
             for (int j = 0; j < 9; ++j) {
                 const double px = x + (j % 3 - 1) / 3.0 - d.x0, py = y + (j / 3 - 1) / 3.0 - d.baseY;
                 const double u = px * ca + py * sa, v = px * sa - py * ca;
-                const bool below = v < 0 && d.mirror && y <= d.height - d.stage, grain = d.dust > 0 && std::hypot(u - d.dustX, std::abs(v) - d.dust) < d.dust;
-                bool in = v < 0 ? (!d.mirror || y > d.height - d.stage) : grain || inDrop(u, v);
+                const bool staged = y > d.height - d.stage + (x - d.width / 2) * st;
+                const bool below = v < 0 && d.mirror && !staged, grain = d.dust > 0 && std::hypot(u - d.dustX, std::abs(v) - d.dust) < d.dust;
+                bool in = v < 0 ? (!d.mirror || staged) : grain || inDrop(u, v);
+                if (d.spot > 0 && std::hypot(u - shift, v - widest - d.spotV * d.half) < d.spot * d.half) in = false;
                 if (d.needle > 0 && std::abs(px + d.x0 - nx) < d.needle / 2)   // (upright)
                     in |= d.freeNeedle ? v > h + 30 : v > 0.6 * h;
                 if (below && !in) dark += grain || inDrop(u, -v) ? 1 - (1 - d.strength) * (1 - d.shade) : d.shade;
@@ -88,7 +96,7 @@ inline ld::GrayImage draw(KnownDrop& d) {
     std::mt19937 rng(d.seed * 31u + 5u);
     Normal n(0, d.noise);
     for (int y = 0; y < d.height; ++y)
-        for (int x = 0; x < d.width; ++x) im.at(x, y) = float(std::clamp(im.at(x, y) * (1 - d.uneven * x / d.width) + n(rng), 0.0, 255.0));
+        for (int x = 0; x < d.width; ++x) im.at(x, y) = float(std::clamp(im.at(x, y) * (1 - d.uneven * x / d.width) * (1 - d.fall * y / d.height) + n(rng), 0.0, 255.0));
     return im;
 }
 
@@ -96,6 +104,7 @@ struct KnownPendant {
     double beta = -0.3, b = 100, neck = 0.8; // apex radius px; the tip where the outline has narrowed to this part of its widest
     double beyond = 0;                       // > 1: below the waist instead, where it is this much wider than the waist
     double blur = 1, noise = 1.5, straight = 90;   // straight: length of the needle in the picture
+    double gap = 0;                          // > 0: a dark sample this far below the drop
     unsigned seed = 7;
     double needle = 0, tipY = 0, apexY = 0, volume = 0;   // calculated
 };
@@ -114,9 +123,9 @@ inline ld::GrayImage draw(KnownPendant& d) {
         while (t + 1 < pr.X.size() && pr.X[t] > d.neck * pr.X[m] && pr.X[t + 1] <= pr.X[t]) ++t;
     }
     const double z = pr.Z[t], r = pr.X[t] * d.b;
-    const int w = int(2.6 * std::max(pr.X[m], pr.X[t]) * d.b) + 60, h = int(z * d.b + d.straight) + 50;
+    const int w = int(2.6 * std::max(pr.X[m], pr.X[t]) * d.b) + 60, h = int(z * d.b + d.straight) + 50 + int(d.gap);
     const double x0 = w / 2.0 + 0.3;
-    d.apexY = h - 40.4, d.tipY = d.apexY - z * d.b, d.needle = 2 * r, d.volume = pr.V[t] * std::pow(d.b, 3);
+    d.apexY = h - 40.4 - d.gap, d.tipY = d.apexY - z * d.b, d.needle = 2 * r, d.volume = pr.V[t] * std::pow(d.b, 3);
     GrayImage im(w, h);
     for (int y = 0; y < h; ++y) {
         double half[4];
@@ -126,12 +135,40 @@ inline ld::GrayImage draw(KnownPendant& d) {
             half[j] = py < d.tipY ? r : q >= 0 && pr.atDepth(q, &x) ? x * d.b : 0;
         }
         for (int x = 0; x < w; ++x) {
-            double dark = 0;
+            double dark = d.gap > 0 && y >= d.apexY + d.gap;
             for (double e : half) dark += std::clamp(e - std::abs(x - x0) + 0.5, 0.0, 1.0) / 4;
             im.at(x, y) = float(220 - 195 * dark);
         }
     }
     im = gaussianBlur(im, d.blur);
+    std::mt19937 rng(d.seed * 31u + 5u);
+    Normal n(0, d.noise);
+    for (float& g : im.px) g = float(g + n(rng));
+    return im;
+}
+
+// A drop in the air, falling: an ellipsoid.
+struct KnownFree {
+    double a = 80, b = 80;                   // half width, half height, px
+    double x0 = 320.3, y0 = 230.4;
+    double sample = 0;                       // rows of dark sample at the bottom of the picture
+    double needle = 0;                       // width of the needle above it
+    double blur = 1, noise = 1.5;
+    unsigned seed = 9;
+};
+
+inline ld::GrayImage draw(const KnownFree& d) {
+    ld::GrayImage im(640, 480);
+    for (int y = 0; y < im.h; ++y)
+        for (int x = 0; x < im.w; ++x) {
+            double dark = 0;
+            for (int j = 0; j < 9; ++j) {
+                const double u = x + (j % 3 - 1) / 3.0 - d.x0, v = y + (j / 3 - 1) / 3.0 - d.y0;
+                dark += std::hypot(u / d.a, v / d.b) < 1 || y >= im.h - d.sample || (std::abs(u) < d.needle / 2 && v < -d.b - 25);
+            }
+            im.at(x, y) = float(210 - 190 * dark / 9);
+        }
+    im = ld::gaussianBlur(im, d.blur);
     std::mt19937 rng(d.seed * 31u + 5u);
     Normal n(0, d.noise);
     for (float& g : im.px) g = float(g + n(rng));

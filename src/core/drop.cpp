@@ -1042,7 +1042,13 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
     if (!edge.found) return line;
     const double gap = edge.p0.y + std::tan(edge.angle) * (m.p0.x - edge.p0.x) - m.p0.y;
     bool apart = false;   // light between the two, below the drop
-    for (int y = int(m.p0.y + 0.5 * gap); y < std::min(im.h, int(m.p0.y + gap) - 2); ++y) apart |= im.at(int(m.p0.x), y) >= T;
+    for (int y = int(m.p0.y + 0.5 * gap); y < std::min(im.h, int(m.p0.y + gap) - 2) && !apart; ++y) {   // (right across: the middle of a clear drop is light, too)
+        apart = true;
+        for (int x = std::max(0, int(m.p0.x - 0.5 * m.width)); x < std::min<double>(im.w, m.p0.x + 0.5 * m.width) && apart; ++x) {
+            const int yx = int(std::lround(y + std::tan(edge.angle) * (x - m.p0.x)));
+            apart = yx > 0 && yx < im.h && im.at(x, yx) >= T;
+        }
+    }
     if (gap < 3 || (!apart && gap < 12)) return without();
     // Only the symmetry speaks for the line. A round drop on a dark sample is nearly symmetrical, too, about its widest row:
     // it stands on the sample, and its outline is a drop's down to there.
@@ -1062,7 +1068,7 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
         if (!onEdge.needleTouches && l < 0.8 * e && e > 0.25) b.others = {-gap};
         return b;
     }
-    line.others.push_back(gap);
+    if (e < std::max(1.0, 0.01 * m.width)) line.others.push_back(gap);   // (else no drop has the outline down to the stage)
     return line;
 }
 
@@ -1155,6 +1161,8 @@ DropAnalysis analyzeOne(const GrayImage& im, const DropOptions& opt, bool* film)
 }
 
 }  // namespace
+
+Baseline darkEdge(const GrayImage& im, double T) { return findBaseline(im, T); }
 
 Baseline findSurface(const GrayImage& im, double threshold, const DropOptions& opt) {
     DropOptions o = opt;

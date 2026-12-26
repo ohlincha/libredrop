@@ -401,7 +401,8 @@ Scene flatScene(const GrayImage& im, const SceneOptions& opt) {
     const std::vector<Blob> blobs = labelDark(im, T, &lab);
     std::vector<Candidate> cands;
     for (const Blob& b : blobs) {
-        if ((b.y1 >= im.h - 1 && !(opt.surface && opt.surface->mirror)) || (b.x0 == 0 && b.x1 == im.w - 1) || b.n < opt.minPixels) continue;
+        // (a mirror image can run into the stage, which goes from side to side)
+        if ((!(opt.surface && opt.surface->mirror) && (b.y1 >= im.h - 1 || (b.x0 == 0 && b.x1 == im.w - 1))) || b.n < opt.minPixels) continue;
         if (b.x1 - b.x0 < 8 || b.y1 - b.y0 < 8) continue;
         cands.push_back({&b, b.y0 == 0, false, {}, {}});
     }

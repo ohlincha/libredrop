@@ -32,12 +32,12 @@ struct Fold {
     double x0, x1, top;                  // the drop's columns with a margin; its top
     double bottom;                       // the last row that shows anything of the surface
 
-    struct Score { double misfit = 1, slope = 0; };   // (0: the same picture; about 1: nothing alike)
+    struct Score { double misfit = 1, slope = 0, hidden = 0; };   // (0: the same picture; about 1: nothing alike; hidden: the part of it for what the end hides)
     // how unlike the two sides of the line through (xc, y) are
     Score at(double y, double angle) const {
         const double xc = 0.5 * (x0 + x1), ca = std::cos(angle), sa = std::sin(angle), high = y - top;
-        const double half = 0.5 * (x1 - x0), lean = std::abs(sa) * half;
-        const double D = std::min({1.12 * high + 3, bottom - y - lean, y - lean - 1});
+        const double half = 0.5 * (x1 - x0), lean = std::abs(sa - stage * ca) * half;
+        const double D = std::min({1.12 * high + 3, bottom - y - lean, y - std::abs(sa) * half - 1});
         if (high < 4 || D < std::max(4.0, 0.25 * high)) return {};
         const double du = std::max(1.0, 2 * half / 90), dv = std::max(1.0, D / 70);
         double n = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0;
@@ -58,8 +58,10 @@ struct Fold {
         // of what is left against the lower half's, and a little for what the picture's end hides.
         const double left = 1 - c * c / (va * vb);
         if (left > 0.5) return {};
-        return {left * vb / va + 0.02 * left + 0.05 * std::max(0.0, 1 - D / high), slope};
+        const double hidden = 0.05 * std::max(0.0, 1 - D / high);
+        return {left * vb / va + 0.02 * left + hidden, slope, hidden};
     }
+    double stage = 0;                    // slope of the stage's edge
     double scale = 1;                    // pixels of the picture per pixel here
     double value(double x, double y) const {
         const int i = int(x), j = int(y);
@@ -81,10 +83,17 @@ MirrorLine findMirrorLine(const GrayImage& full, double T, const Baseline* befor
         bottom = y;
     }
     if (bottom < full.h) bottom -= 3;   // (its blurred edge)
+    // a tilted stage: along its edge
+    double lean = 0;
+    std::vector<int> end(std::size_t(full.w), bottom);   // of what is looked at, in each column
+    if (const Baseline stage = darkEdge(full, T); stage.found && !stage.oneSide && std::abs(std::tan(stage.angle)) * full.w > 4) {
+        lean = std::tan(stage.angle), bottom = 0;
+        for (int x = 0; x < full.w; ++x) end[std::size_t(x)] = std::clamp(int(stage.p0.y + lean * (x - stage.p0.x)) - 3, 0, full.h), bottom = std::max(bottom, end[std::size_t(x)]);
+    }
     if (bottom < 30) return out;
     GrayImage up = full;
-    for (int y = bottom; y < full.h; ++y)
-        for (int x = 0; x < full.w; ++x) up.at(x, y) = float(T + 1);
+    for (int x = 0; x < full.w; ++x)
+        for (int y = end[std::size_t(x)]; y < full.h; ++y) up.at(x, y) = float(T + 1);
     std::vector<char> needle(std::size_t(full.w), 0);
     for (int x = 0; x < full.w; ++x)
         if (full.at(x, 0) < T)
@@ -123,6 +132,7 @@ MirrorLine findMirrorLine(const GrayImage& full, double T, const Baseline* befor
     if (top < 6 && 1.0 * std::count(needle.begin(), needle.end(), 1) > 0.5 * (r - l)) return out;   // (cut off at the top: half of it is missing)
     if (r - l < 15 || last - top < 6 || l <= 0 || r >= full.w - 1) return out;
 
+    if (lean != 0) bottom = end[std::size_t((l + r) / 2)];   // (from here on: below the drop)
     const double w = r - l + 1;
     const int f = std::max(1, int(std::min(w / 60, (last - top) / 25.0)));
     const GrayImage small = shrink(full, f), soft = f > 1 ? full : gaussianBlur(full, 1.0);
@@ -130,7 +140,7 @@ MirrorLine findMirrorLine(const GrayImage& full, double T, const Baseline* befor
         Fold o{g, std::vector<char>(std::size_t(g.w) + 2, 0), std::max(1.0, (l - 0.35 * w) / k), std::min(g.w - 2.0, (r + 0.35 * w) / k), double(top) / k, double(bottom) / k};
         for (int x = 0; x < full.w; ++x)
             if (needle[std::size_t(x)]) o.skip[std::size_t(x / k)] = 1;
-        o.scale = k;
+        o.scale = k, o.stage = lean;
         return o;
     };
     const Fold coarse = fold(small, f), fine = fold(f > 1 ? full : soft, 1);
@@ -180,13 +190,14 @@ MirrorLine findMirrorLine(const GrayImage& full, double T, const Baseline* befor
         for (double x = x0; x < x0 + 0.26 * w; x += 2)
             for (double v = 4; v <= std::max(8.0, deep); v += 1) {
                 const double y = best.y + v + std::tan(best.angle) * (x - 0.5 * (fine.x0 + fine.x1));
-                if (x < 1 || x > full.w - 2 || y < 1 || y > full.h - 2) continue;
+                if (x < 1 || x > full.w - 2 || y < 1 || y > full.h - 2 || (lean != 0 && y >= end[std::size_t(x)])) continue;
                 ++n, light += fine.value(x, y) >= T;
             }
         if (n > 20 && light < 0.7 * n) return out;
     }
-    out.found = true, out.angle = best.angle, out.misfit = best.misfit;
+    out.found = true, out.angle = best.angle, out.misfit = best.misfit - fine.at(best.y, best.angle).hidden;   // (hidden: for the choice between lines only)
     out.p0 = {0.5 * (fine.x0 + fine.x1), best.y};
+    out.width = w;
     out.strength = fine.at(best.y, best.angle).slope;
     std::vector<double> steps;   // (columns well inside the drop)
     for (double x = l + 0.25 * w; x < l + 0.75 * w; ++x) {

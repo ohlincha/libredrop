@@ -100,6 +100,33 @@ private slots:
             QVERIFY(std::abs(a.volumePx3 / d.volume - 1) < 0.03);
         }
     }
+    // A dark stage below the reflecting surface: tilted, or so close that it hides a part of the mirror image. The surface is
+    // where the mirror image begins, not at the stage; both ways of looking at a picture say so.
+    void stageBelowTheSurface() {
+        int all = 0;
+        auto right = [&](double t, double strength, double part, double tilt, const char* what) {
+            KnownDrop d;
+            d.left = d.right = t, d.mirror = true, d.strength = strength, d.half = 85, d.baseY = 270.4, d.seed = unsigned(++all);
+            draw(d);
+            d.stage = 40, d.height = int(d.baseY + part * d.high + d.stage), d.stageTilt = tilt;
+            const GrayImage im = draw(d);
+            const DropAnalysis a = analyzeDrop(im);
+            const Scene s = analyzeScene(im);
+            const bool ok = usable(a) && std::abs(angleOf(a) - t) < 2 && s.drops.size() == 1 && usable(s.drops[0].a) && std::abs(angleOf(s.drops[0].a) - t) < 2;
+            if (!ok) qWarning("%s, %.0f deg, mirror image %.2f, %.2f of it seen, stage tilted %.0f deg: %.1f, window %.1f", what, t, strength, part, tilt, angleOf(a),
+                              s.drops.empty() ? kNaN : angleOf(s.drops[0].a));
+            return ok;
+        };
+        bool ok = true;
+        for (double t : {50.0, 75.0, 105.0, 130.0}) {
+            for (double strength : {0.3, 0.7}) {
+                for (double part : {0.7, 0.45}) ok &= right(t, strength, part, 0, "cut");
+                for (double tilt : {-3.0, 2.0}) ok &= right(t, strength, 1.2, tilt, "tilted");
+            }
+            if (t != 105) ok &= right(t, 0.995, 0.85, 0, "as dark as the drop");   // (the outline down to the stage is no drop's: no doubt)
+        }
+        QVERIFY(ok);
+    }
     void cutAtTheTop() {   // 2: not a needle; the user is told
         for (double cut : {5.0, 13.0, 60.0, 150.0}) {
             KnownDrop d;
