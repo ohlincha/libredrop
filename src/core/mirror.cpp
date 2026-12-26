@@ -180,7 +180,7 @@ MirrorLine findMirrorLine(const GrayImage& full, double T, const Baseline* befor
         for (double x = x0; x < x0 + 0.26 * w; x += 2)
             for (double v = 4; v <= std::max(8.0, deep); v += 1) {
                 const double y = best.y + v + std::tan(best.angle) * (x - 0.5 * (fine.x0 + fine.x1));
-                if (x < 1 || x > full.w - 2 || y > full.h - 2) continue;
+                if (x < 1 || x > full.w - 2 || y < 1 || y > full.h - 2) continue;
                 ++n, light += fine.value(x, y) >= T;
             }
         if (n > 20 && light < 0.7 * n) return out;

@@ -332,13 +332,20 @@ private slots:
         QVERIFY(r.ok && !r.tracks.empty() && r.tracks[0].points.size() == 3);
         for (const auto& p : r.tracks[0].points) QCOMPARE(p.drop.a.baseline.p0.y, 315.0);
         // playing: every frame on the line set by hand
-        QVERIFY(good(again, "open example") && good(again, "wait 120") && good(again, "baseline 10 300 500 300") && good(again, "play"));
+        QVERIFY(good(again, "open example") && good(again, "wait 120"));
+        qputenv("LIBREDROP_SLOW_FRAMES", "150");   // a picture still being measured when the line is set
+        const auto normal = qScopeGuard([] { qunsetenv("LIBREDROP_SLOW_FRAMES"); });
+        QVERIFY(good(again, "play"));
+        QTest::qWait(60);
+        QVERIFY(good(again, "baseline 10 300 500 300") && good(again, "play"));
         auto* view = again.findChild<FrameView*>();
         QVERIFY(view);
-        for (int i = 0; i < 20; ++i) {
+        int seen = 0;
+        for (int i = 0; i < 40; ++i) {
             QTest::qWait(50);
-            if (view->scene()) QCOMPARE(view->scene()->surface.p0.y + std::tan(view->scene()->surface.angle) * (255 - view->scene()->surface.p0.x), 300.0);
+            if (view->scene() && ++seen) QCOMPARE(view->scene()->surface.p0.y + std::tan(view->scene()->surface.angle) * (255 - view->scene()->surface.p0.x), 300.0);
         }
+        QVERIFY(seen > 5);
         QVERIFY(good(again, "stop") && good(again, "baseline auto"));
         drive(again, "stop");
     }

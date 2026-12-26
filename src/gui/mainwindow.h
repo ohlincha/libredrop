@@ -180,6 +180,7 @@ private:                 // widen the side panel so every table column shows
     QFutureWatcher<ld::VideoResult> watcher_;
     QFutureWatcher<QString> compactWatcher_;   // error text, empty when done
     int frameGeneration_ = 0;
+    int lineVersion_ = 0, frameLine_ = 0;   // the baseline set by hand: changes so far; the state the picture being measured began with
     bool frameBusy_ = false;
     QElapsedTimer surfaceClock_;                   // playing: since the surface was last looked for in the whole picture
     std::optional<ld::Baseline> surfaceBefore_;    // of the last picture shown

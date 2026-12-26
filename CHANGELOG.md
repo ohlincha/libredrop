@@ -12,6 +12,8 @@ Some numbers of earlier versions could be wrong. Analyse these pictures again; e
   Worthington number were too small (by up to a third); the surface tension hardly changes.
 - Above 150° the tangent method has enough points; before, it gave no angle or a scattered one.
 - The ± of angles below 12° and above 168° was too small.
+- Baseline set by hand while a recording plays: the picture being measured at that moment was shown with the old line. Now it is measured
+  again. The exported results were not affected.
 - Young–Laplace: no negative Bond number for a drop on a surface. An outline taller
   than a drop's gives a warning and a large ±, or no angle: the baseline is probably in the wrong place (some drops near 90° on reflecting surfaces, read far too high before).
 - Reflecting surfaces: the baseline is found from the symmetry of the drop and its mirror image, near 90° too. It could lie at the bottom of the

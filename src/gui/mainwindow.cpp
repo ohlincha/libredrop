@@ -1166,6 +1166,7 @@ std::optional<std::pair<QPointF, QPointF>> MainWindow::savedBaseline(const QStri
 
 void MainWindow::loadBaseline() {
     reanalyse_ = false;
+    ++lineVersion_;
     manualSurface_.reset();
     QSignalBlocker b(baseByHand_);
     if (const auto ends = savedBaseline(path_, info_.w, info_.h)) {
@@ -1187,12 +1188,14 @@ void MainWindow::baselineByHandToggled(bool on) {
     view_->stopBaselineEdit();
     if (!path_.isEmpty()) QSettings().remove(baselineKey(path_));
     if (manualSurface_) {
+        ++lineVersion_;
         manualSurface_.reset();
         requestAnalyse();
     }
 }
 
 void MainWindow::baselineEdited(const ld::Baseline& b) {
+    ++lineVersion_;
     manualSurface_ = b;
     const QPointF a = view_->baselineA(), e = view_->baselineB();
     if (!path_.isEmpty())
@@ -1622,6 +1625,7 @@ void MainWindow::showFrame(int index) {
     frameBusy_ = true;
     pendingFrame_ = -1;
     const int gen = ++frameGeneration_;
+    frameLine_ = lineVersion_;
     const QString path = path_;
     const bool image = isImage_;
     const ld::VideoInfo info = info_;
@@ -1656,9 +1660,13 @@ void MainWindow::showFrame(int index) {
 void MainWindow::frameReady(const QString& path, int generation, int index, const QImage& image, const std::optional<ld::Scene>& scene) {
     // Shown even when a later frame is wanted already: on a slow computer playing would show no picture at all otherwise
     frameBusy_ = false;
-    surfaceBefore_ = path == path_ && scene && scene->ok && scene->surface.found && scene->drops.size() == 1 ? std::optional(scene->surface) : std::nullopt;
-    const int next = std::exchange(pendingFrame_, -1);
-    if (path == path_ && generation == frameGeneration_) displayFrame(index, image, scene);
+    const bool oldLine = frameLine_ != lineVersion_;   // the line was set or removed meanwhile: only the picture is shown, and it is measured again
+    surfaceBefore_ = !oldLine && path == path_ && scene && scene->ok && scene->surface.found && scene->drops.size() == 1 ? std::optional(scene->surface) : std::nullopt;
+    int next = std::exchange(pendingFrame_, -1);
+    if (path == path_ && generation == frameGeneration_) {
+        displayFrame(index, image, oldLine ? std::nullopt : scene);
+        if (oldLine && next < 0) next = index;
+    }
     if (next >= 0) showFrame(next);
 }
 
