@@ -1223,6 +1223,23 @@ PendantResult analyzePendant(const GrayImage& im, const PendantOptions& opt) {
             wider = std::isfinite(xl[std::size_t(i + k)]) && xr[std::size_t(i + k)] - xl[std::size_t(i + k)] > nw + std::max(1.5, 0.04 * nw);
         if (wider) tip = i;
     }
+    // Pinned at a blunt needle's edge, a heavy drop is narrower than the needle first: then the tip is where that begins. (Not
+    // a needle that narrows: a straight stretch below a wider part, or a cone.)
+    if (tip > 0 && rows >= 40) {
+        auto width = [&](int i) { return xr[std::size_t(i)] - xl[std::size_t(i)]; };
+        int from = tip, least = tip, flat = 0;
+        for (int i = 0; i + 3 < tip && from == tip; ++i) {
+            bool narrower = true;
+            for (int k = 0; k < 4 && narrower; ++k) narrower = width(i + k) < nw - std::max(1.5, 0.015 * nw);
+            if (narrower) from = i;
+        }
+        for (int i = from; i < tip; ++i) if (width(i) < width(least)) least = i;
+        for (int i = from; i < tip; ++i) flat += width(i) < width(least) + 1;
+        if (from < tip && flat < 0.85 * (tip - from) && least < from + 0.85 * (tip - from) && std::abs(width(0) - width(std::min(from, rows / 8))) < std::max(1.5, 0.015 * nw)) {
+            while (from > 0 && width(from - 1) < nw - 0.7) --from;
+            tip = from;
+        }
+    }
     if (tip < 0 || rows - tip < 15) {
         out.error = QStringLiteral("no drop below the needle (or the drop is too small)");
         return out;
