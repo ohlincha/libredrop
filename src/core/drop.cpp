@@ -469,15 +469,15 @@ struct YLFit {
     std::vector<Pt> curve;   // the fitted profile, baseline frame, left contact → apex → right contact
 };
 
-YLFit youngLaplaceMethod(const std::vector<Pt>& Pall, const Circle& c, double bondPerPx2) {
+YLFit youngLaplaceMethod(const std::vector<Pt>& Pall, const Circle& c, double bondPerPx2, bool round = false) {
     YLFit out;
     out.r.method = QStringLiteral("young-laplace");
     if (!c.ok) return out;
     std::vector<Pt> P;                           // at most 400 points, evenly spread
     const std::size_t stride = std::max<std::size_t>(1, Pall.size() / 400);
     for (std::size_t i = 0; i < Pall.size(); i += stride) P.push_back(Pall[i]);
-    const bool fixed = bondPerPx2 > 0;
-    auto bondOf = [&](const Eigen::VectorXd& q) { return fixed ? bondPerPx2 * q[2] * q[2] : q[3]; };
+    const bool fixed = bondPerPx2 > 0 || round;
+    auto bondOf = [&](const Eigen::VectorXd& q) { return round ? 0.0 : fixed ? bondPerPx2 * q[2] * q[2] : q[3]; };
     auto res = [&](const Eigen::VectorXd& q) {
         const double u0 = q[0], H = q[1], b = std::max(1.0, q[2]);
         const Profile pr = integrate(bondOf(q), M_PI - 1e-3, 0.01);
@@ -493,6 +493,7 @@ YLFit youngLaplaceMethod(const std::vector<Pt>& Pall, const Circle& c, double bo
     if (!fixed) step[3] = 1e-3;
     p = levenbergMarquardt(res, p, step, 60);
     const double b = p[2], H = p[1], bond = bondOf(p);
+    if (bond < 0) return youngLaplaceMethod(Pall, c, 0, true);   // (gravity does not stretch a drop that stands on a surface)
     const Profile pr = integrate(bond, M_PI - 1e-4, 0.002);
     double x, ph, v;
     if (!pr.atDepth(H / b, &x, &ph, &v)) {
