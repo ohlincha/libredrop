@@ -281,7 +281,7 @@ private slots:
                 keep(im, QStringLiteral("none %1 %2%3").arg(name).arg(q.seed).arg(q.otherNoise ? "b" : ""));
                 const QString what = QStringLiteral("%1, %2%3: ").arg(name).arg(q.seed).arg(q.otherNoise ? "b" : "");
                 if (one.noDrop != s.noDrop || border) ++differ, bad << what + "not the same answer both ways, or a drop at the border";
-                if (angle) ++angles, bad << what + QStringLiteral("an angle (%1 ± %2)").arg(angleOf(one)).arg(one.angleUncertainty);
+                if (angle) ++angles, bad << what + QStringLiteral("an angle (%1 ± %2)").arg(angleOf(one)).arg(one.angleUncertainty) + QStringLiteral(" rms %1, height %2, bond %3, needle %4, %5").arg(one.methods[0].rmsPx).arg(one.heightPx).arg(one.bond).arg(one.needleTouches).arg(one.checks.empty() ? QString() : one.checks.back().id);
                 else if (s.noDrop) ++said;
                 else ++silent;
             }

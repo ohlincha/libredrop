@@ -497,10 +497,14 @@ YLFit youngLaplaceMethod(const std::vector<Pt>& Pall, const Circle& c, double bo
     const Profile pr = integrate(bond, M_PI - 1e-4, 0.002);
     double x, ph, v;
     if (bond < 0) {   // gravity does not stretch a drop that stands on a surface
-        out = youngLaplaceMethod(Pall, c, 0, true);
-        if (out.r.ok && out.r.rmsPx > 5 + 2 * std::sqrt(res(p).squaredNorm() / double(P.size()))) out.r.ok = false;   // (no circle either)
-        if (out.r.ok && pr.atDepth(H / b, &x, &ph, &v)) out.stretched = std::abs(out.r.left - ph * kDeg);
-        return out;
+        Circle from = c;
+        from.uc = p[0], from.vc = H - b, from.R = b;
+        const double rms = std::sqrt(res(p).squaredNorm() / double(P.size()));
+        YLFit sphere = youngLaplaceMethod(Pall, from, 0, true);
+        if (sphere.r.ok && sphere.r.rmsPx < 5 + 2 * rms) {
+            if (pr.atDepth(H / b, &x, &ph, &v)) sphere.stretched = std::abs(sphere.r.left - ph * kDeg);
+            return sphere;
+        }
     }
     if (!pr.atDepth(H / b, &x, &ph, &v)) {
         out.r.note = QStringLiteral("the fitted shape does not reach the baseline");
