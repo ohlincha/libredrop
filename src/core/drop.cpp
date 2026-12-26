@@ -1034,8 +1034,9 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
         const Baseline waist = both ? Baseline{} : findReflectionBaseline(im, T);
         return waist.found ? waist : edge;
     };
-    if (!m.found) return without();
+    if (!m.found || (edge.found && m.misfit > 0.01)) return without();   // (an edge is seen: only a plain mirror image speaks against it)
     Baseline line;
+    line.faintly = m.misfit > 0.01;
     line.p0 = m.p0, line.angle = m.angle, line.found = line.reflection = line.mirror = true;
     if (!m.sure()) line.others = {m.low, m.high};
     if (!edge.found) return line;
@@ -1043,8 +1044,6 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
     bool apart = false;   // light between the two, below the drop
     for (int y = int(m.p0.y + 0.5 * gap); y < int(m.p0.y + gap) - 2; ++y) apart |= im.at(int(m.p0.x), y) >= T;
     if (gap < 3 || (!apart && gap < 12)) return without();
-    if (m.seen()) return line;
-    if (!apart && m.misfit > 0.01) return edge;   // (alike, but no mirror image)
     // Only the symmetry speaks for the line. A round drop on a dark sample is nearly symmetrical, too, about its widest row:
     // it stands on the sample, and its outline is a drop's down to there.
     DropOptions o = opt;
@@ -1052,11 +1051,11 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
     const DropAnalysis onEdge = measure(im, o);
     o.baseline = line;
     const DropAnalysis onLine = measure(im, o);
-    if (apart) return onLine.needleTouches && m.misfit > 0.01 ? edge : line;   // (nothing floats; what hangs from a needle has no such twin below its middle)
     auto misfit = [](const DropAnalysis& a) {
         const AngleResult* f = a.method(QStringLiteral("young-laplace"));
         return a.ok && f && f->ok && !a.hasCheck(QStringLiteral("stretched")) ? f->rmsPx : 99.0;
     };
+    if (apart || m.seen()) return misfit(onLine) > 1.5 * misfit(onEdge) + 0.3 ? edge : line;   // (nothing floats; what hangs from a needle has no such twin below its middle)
     const double e = misfit(onEdge), l = misfit(onLine);
     if (l > (onEdge.needleTouches ? 0.3 : 0.5) * e) {   // (a needle pulls the drop out of shape)
         Baseline b = edge;
@@ -1128,7 +1127,7 @@ namespace {
 DropAnalysis analyzeOne(const GrayImage& im, const DropOptions& opt, bool* film) {
     DropAnalysis a = measure(im, opt);
     judge(im, a, opt);
-    if (a.baseline.mirror && usable(a)) return a;   // drop and mirror image, plainly
+    if (a.baseline.mirror && !a.baseline.faintly && usable(a)) return a;   // drop and mirror image, plainly
     if (opt.baseline || !opt.outline.empty() || im.w < 50 || im.h < 50 || a.background < 60) return a;
     // Not a drop on a flat surface seen at both sides of the picture? Then the drop itself, on its own baseline.
     const std::vector<FilmDrop> films = findFilmDrops(im);
@@ -1160,7 +1159,7 @@ DropAnalysis analyzeOne(const GrayImage& im, const DropOptions& opt, bool* film)
 DropAnalysis analyzeDrop(const GrayImage& im, const DropOptions& opt) {
     bool film = false;
     DropAnalysis a = analyzeOne(im, opt, &film);
-    if (opt.baseline || !opt.outline.empty() || im.w < 50 || im.h < 50 || a.background < 60 || ((film || a.baseline.mirror) && usable(a)) || plainDrop(a)) return a;
+    if (opt.baseline || !opt.outline.empty() || im.w < 50 || im.h < 50 || a.background < 60 || ((film || (a.baseline.mirror && !lookAtSetup(im).sheet)) && usable(a)) || plainDrop(a)) return a;
     // No drop, or none that can be measured? The picture as a whole has the last word, so that every way of looking at it
     // gives the same answer.
     const SetupView v = lookAtSetup(im);

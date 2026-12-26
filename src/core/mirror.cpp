@@ -167,6 +167,18 @@ MirrorLine findMirrorLine(const GrayImage& full, double T) {
     }
     const Try best = *std::min_element(places.begin(), places.end(), [](const Try& a, const Try& b) { return a.misfit < b.misfit; });
     if (best.misfit > 0.1) return out;
+    // beside the mirror image the surface shows the backlight: light at both sides (a dark sample is not)
+    for (int side : {0, 1}) {
+        int light = 0, n = 0;
+        const double x0 = side ? r + 0.08 * w + 3 : l - 0.34 * w - 3, deep = std::min(0.5 * (best.y - top), bottom - best.y - 2);
+        for (double x = x0; x < x0 + 0.26 * w; x += 2)
+            for (double v = 4; v <= std::max(8.0, deep); v += 1) {
+                const double y = best.y + v + std::tan(best.angle) * (x - 0.5 * (fine.x0 + fine.x1));
+                if (x < 1 || x > full.w - 2 || y > full.h - 2) continue;
+                ++n, light += fine.value(x, y) >= T;
+            }
+        if (n > 20 && light < 0.7 * n) return out;
+    }
     out.found = true, out.angle = best.angle, out.misfit = best.misfit;
     out.p0 = {0.5 * (fine.x0 + fine.x1), best.y};
     out.strength = fine.at(best.y, best.angle).slope;

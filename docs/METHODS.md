@@ -10,7 +10,11 @@ are never changed: every result is calculated from the video and can be calculat
   background around it).
 - **Surface (baseline):**
   - On a bright, reflecting surface (glass, films seen at grazing incidence) the drop's mirror image shows below it.
-    The contact points are the corners where drop and reflection meet: the outermost point of the outline, or the
+    Every line is tried as the surface: the picture below it is compared with the picture above it, folded over, whatever the
+    brightness and contrast of the mirror image. Where they agree best is the surface; near 90° too, where the outline has no corner.
+    A dark stage further down is not taken for the surface when this agreement is close, or a step or an edge is seen on the line,
+    and the drop's shape fits. Lines that explain the picture nearly as well widen the ±, or the angle is not given.
+    If no mirror image is recognised, the contact points are the corners where drop and reflection meet: the outermost point of the outline, or the
     neck between drop and reflection when the drop overhangs. In a video this surface is found once from several
     frames and then held fixed.
   - On a dark, opaque sample the baseline is the sample's edge just outside each contact point, found again in every

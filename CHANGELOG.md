@@ -1,6 +1,6 @@
 # Versions
 
-## 0.3.3
+## 0.3.3 (26 December 2026)
 
 Some numbers of earlier versions could be wrong. Analyse these pictures again; everything else stays as it was.
 
@@ -14,6 +14,9 @@ Some numbers of earlier versions could be wrong. Analyse these pictures again; e
 - The ± of angles below 12° and above 168° was too small.
 - Young–Laplace: no negative Bond number for a drop on a surface. An outline taller
   than a drop's gives a warning and a large ±, or no angle: the baseline is probably in the wrong place (some drops near 90° on reflecting surfaces, read far too high before).
+- Reflecting surfaces: the baseline is found from the symmetry of the drop and its mirror image, near 90° too. It could lie at the bottom of the
+  mirror image or between, and the angle was then 20–60° too high. Weak mirror images, and needles in the drop, are measured more often. Where the
+  picture does not decide, a warning says what to do, and the angle has a large ± or is not given.
 
 ## 0.3.2 (25 December 2026)
 
