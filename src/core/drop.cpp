@@ -698,16 +698,30 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
             if (x1 == im.w - 1) x1 = std::min(im.w - 1, s1 + 3);
         }
     }
-    if (x0 == 0 || x1 == im.w - 1)
+    const int xc = (x0 + x1) / 2;
+    // The drop itself cut off at the top? From the first row on it gets wider, fastest at the top; a needle does not, and
+    // liquid climbing one gets wider faster and faster.
+    auto topRun = [&](int s, int y) {
+        int l = s, r = s;
+        while (l > 0 && g.at(l - 1, y) < T) --l;
+        while (r < im.w - 1 && g.at(r + 1, y) < T) ++r;
+        return double(r - l + 1);
+    };
+    const int top = g.at(xc, 0) < T ? xc : g.at(xMax, 0) < T ? xMax : -1;
+    bool cutTop = false;
+    if (top >= 0 && baseY(top) > 20 && g.at(top, 8) < T && g.at(top, 16) < T) {
+        const double w0 = topRun(top, 0), first = topRun(top, 8) - w0, then = topRun(top, 16) - w0 - first;
+        cutTop = (first > 2.5 && first >= then - 1) || w0 > 0.85 * (x1 - x0 + 1);
+    }
+    if (x0 == 0 || x1 == im.w - 1 || cutTop)
         addCheck(a, Check::Error, QStringLiteral("border"),
                  QStringLiteral("Cut off by the image edge. Move the sample or use a smaller drop."));
-    const int xc = (x0 + x1) / 2;
 
     // needle: a dark run at the top of the image above the drop, or (leaning) one that the drop is joined to; what else is
     // dark at the top has been taken away as free
     a.needle = freeNeedle;
-    {
-        int s = g.at(xc, 0) < T ? xc : g.at(xMax, 0) < T ? xMax : -1;
+    if (!cutTop) {
+        int s = top;
         if (s < 0) {
             const int id = lab[std::size_t(std::max(0, int(baseY(xMax)) - 3)) * im.w + xMax], reach = int(0.2 * baseY(xc));
             for (int x = std::max(1, x0 - reach); id && x < std::min(im.w - 1, x1 + reach) && s < 0; ++x)
