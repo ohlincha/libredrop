@@ -998,8 +998,10 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 0.2 * yl.stretched);
     } else if (yl.r.ok && yl.stretched > 3) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, yl.stretched);
-        if (a.baseline.reflection && !opt.baseline) addCheck(a, Check::Error, QStringLiteral("stretched"),
-                 QStringLiteral("Outline taller than a drop's on a surface: the baseline is in the wrong place. Set baseline by hand."));
+        const bool refuse = a.baseline.reflection && !opt.baseline;   // (its waist can be taken wrongly; an uneven drop on a film can look so, too)
+        addCheck(a, refuse ? Check::Error : Check::Warning, QStringLiteral("stretched"),
+                 refuse ? QStringLiteral("Outline taller than a drop's on a surface: the baseline is in the wrong place. Set baseline by hand.")
+                        : QStringLiteral("Outline taller than a drop's on a surface. Check the baseline; set it by hand if it is not at the contact points."));
     }
     if (const AngleResult& fit = yl.r.ok ? yl.r : circ; fit.ok && a.apexRadiusPx > 0 && fit.rmsPx > std::max(1.0, 0.01 * a.apexRadiusPx))   // the fit misses its outline
         a.angleUncertainty = std::hypot(a.angleUncertainty, 2 * fit.rmsPx / a.apexRadiusPx * kDeg);
