@@ -553,8 +553,8 @@ namespace {
 
 // How much the mean angle changes when each contact point moves along the outline by its uncertainty: the outline's
 // direction turns with its curvature there, and the mean takes half of each side (the baseline's tilt cancels).
-constexpr const char* kMirror = "Surface not certain: drop and mirror image look like one outline. Set baseline by hand, or tilt the camera 1–2° or cover the reflection.";
-constexpr double kUBase = 0.47, kUFloor = 0.36;   // (degrees)
+constexpr const char* kMirror = "Surface not certain: drop and mirror image look like one outline. Set baseline by hand. Keep the dark edge of the stage out of the picture.";
+constexpr double kUBase = 0.42, kUFloor = 0.32;   // (degrees)
 
 double baselineUncertainty(const DropAnalysis& a, double sigmaL, double sigmaR) {
     const std::vector<Pt>& c = a.fitted;
@@ -1005,7 +1005,7 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 2 * fit.rmsPx / a.apexRadiusPx * kDeg);
     if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.faint && yl && yl->ok && yl->mean() > 80 && yl->mean() < 97) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 3.5);
-        addCheck(a, Check::Warning, QStringLiteral("mirror"), QString::fromUtf8(kMirror));
+        addCheck(a, opt.baseline && std::abs(yl->mean() - 90) < 4 ? Check::Error : Check::Warning, QStringLiteral("mirror"), QString::fromUtf8(kMirror));
     }
     if (!a.baseline.others.empty()) {   // the angle that the other lines would give
         const AngleResult* own = a.method(QStringLiteral("young-laplace"));

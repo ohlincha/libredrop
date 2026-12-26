@@ -56,7 +56,7 @@ QString tracksCsv(const VideoResult& r, const Units& u, const QList<int>& ids) {
     const QString L = u.lenUnit(), V = u.volUnit();
     QStringList out;
     out << QStringLiteral("drop,frame,time_s,since_contact_s,needle,ok,angle_deg,uncertainty_deg,yl_left,yl_right,tangent_left,tangent_right,"
-                          "circle,ellipse_left,ellipse_right,height_width,base_%1,height_%1,volume_%2,bond,fit_rms_px,x_%1,checks,landing,landed_s,left_needle_s,gone_s,gone_uncertainty_s,outcome")
+                          "circle,ellipse_left,ellipse_right,height_width,base_%1,height_%1,volume_%2,bond,fit_rms_px,x_%1,checks,landing,landed_s,left_needle_s,gone_s,gone_uncertainty_s,outcome,message")
                .arg(L, V);
     // Times and outcome, the same in every line of a drop. A drop without a measured angle has one line, as drop 0.
     const std::vector<const Landing*> landed = r.landing.all();
@@ -75,7 +75,7 @@ QString tracksCsv(const VideoResult& r, const Units& u, const QList<int>& ids) {
     };
     for (std::size_t i = 0; i < landed.size(); ++i)
         if (!landed[i]->id().isEmpty() && std::none_of(r.tracks.begin(), r.tracks.end(), [&](const DropTrack& t) { return owner(t) == i; }))
-            out << QStringLiteral("0") + QString(22, QLatin1Char(',')) + QLatin1Char(',') + times(i);
+            out << QStringLiteral("0") + QString(22, QLatin1Char(',')) + QLatin1Char(',') + times(i) + QLatin1Char(',');
     for (const DropTrack& t : r.tracks)
         for (const TrackPoint& p : t.points) {
             if (!ids.isEmpty() && !ids.contains(t.id)) break;
@@ -87,6 +87,8 @@ QString tracksCsv(const VideoResult& r, const Units& u, const QList<int>& ids) {
             };
             QStringList checks;
             for (const Check& c : a.checks) checks << c.id;
+            QStringList say;   // what is wrong and what to do, as in the window
+            for (const Check& c : a.checks) if (c.level != Check::Info) say << c.message;
             const AngleResult* yl = m("young-laplace");
             out << QStringList{QString::number(t.id), QString::number(p.frame), num(p.t, 4), num(p.t - t.tContact(), 4),
                                p.drop.onNeedle ? "1" : "0", usable(a) ? "1" : "0", num(angleOf(a), 2),
@@ -95,7 +97,8 @@ QString tracksCsv(const VideoResult& r, const Units& u, const QList<int>& ids) {
                                side("tangent", false), side("circle", true), side("ellipse", true), side("ellipse", false),
                                side("height-width", true), num(u.len(a.baseWidthPx), 4), num(u.len(a.heightPx), 4),
                                num(u.vol(a.volumePx3), 5), num(a.bond, 4), yl && yl->ok ? num(yl->rmsPx, 2) : QString(),
-                               num(u.len(p.drop.xc), 3), checks.join(QLatin1Char(';')), times(owner(t))}
+                               num(u.len(p.drop.xc), 3), checks.join(QLatin1Char(';')), times(owner(t)),
+                               say.isEmpty() ? QString() : QLatin1Char('"') + say.join(QLatin1Char(' ')).replace(QLatin1Char('"'), QLatin1String("\"\"")) + QLatin1Char('"')}
                        .join(QLatin1Char(','));
         }
     return out.join(QLatin1Char('\n')) + QLatin1Char('\n');

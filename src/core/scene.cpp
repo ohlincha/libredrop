@@ -342,7 +342,7 @@ bool steepSide(const std::vector<int>& top, const std::vector<double>& ref, int 
 std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
     std::vector<double> ys, as;
     std::vector<double> low, high;
-    int reflecting = 0, mirror = 0;
+    int reflecting = 0, mirror = 0, faint = 0;
     const double x = found.empty() ? 0 : found.front().surface.p0.x;
     std::vector<std::pair<Pt, double>> pts;
     for (const Scene& s : found)
@@ -350,7 +350,7 @@ std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
             ys.push_back(s.surface.p0.y + std::tan(s.surface.angle) * (x - s.surface.p0.x));
             as.push_back(s.surface.angle);
             reflecting += s.surface.reflection ? 1 : -1;
-            mirror += s.surface.mirror;
+            mirror += s.surface.mirror, faint += s.surface.faint;
             if (const auto& o = s.surface.others; s.surface.mirror && !o.empty())
                 low.push_back(std::min(0.0, *std::min_element(o.begin(), o.end()))), high.push_back(std::max(0.0, *std::max_element(o.begin(), o.end())));
             pts.insert(pts.end(), s.surfaceCorners.begin(), s.surfaceCorners.end());
@@ -375,6 +375,7 @@ std::optional<Baseline> combineSurfaces(const std::vector<Scene>& found) {
     bl.angle = std::atan(b);
     bl.found = true;
     bl.reflection = reflecting > 0;
+    bl.faint = 2 * faint > int(ys.size());
     bl.mirror = 2 * mirror > int(ys.size());
     if (bl.mirror && 2 * int(low.size()) > mirror) bl.others = {median(low), median(high)};   // (most pictures do not decide)
     return bl;
@@ -400,7 +401,7 @@ Scene flatScene(const GrayImage& im, const SceneOptions& opt) {
     const std::vector<Blob> blobs = labelDark(im, T, &lab);
     std::vector<Candidate> cands;
     for (const Blob& b : blobs) {
-        if (b.y1 >= im.h - 1 || (b.x0 == 0 && b.x1 == im.w - 1) || b.n < opt.minPixels) continue;
+        if ((b.y1 >= im.h - 1 && !(opt.surface && opt.surface->mirror)) || (b.x0 == 0 && b.x1 == im.w - 1) || b.n < opt.minPixels) continue;
         if (b.x1 - b.x0 < 8 || b.y1 - b.y0 < 8) continue;
         cands.push_back({&b, b.y0 == 0, false, {}, {}});
     }
@@ -729,6 +730,7 @@ namespace {
 
 Scene filmScene(const GrayImage& im, const SceneOptions& opt, std::vector<FilmDrop>* doubtful) {
     Scene s = flatScene(im, opt);
+    if (opt.surface && (opt.surface->mirror || opt.surface->faint)) return s;   // (drop and mirror image were found: no film)
     if (opt.surfaceByHand || im.w < 50 || im.h < 50 || s.background < 60 || s.background - s.dark < 30) return s;
     // Drops found by their own outline: they take the place of what was measured on a wrong baseline (a film that is
     // not flat, shorter than the picture, or lying on glass), and are added where nothing was found.
@@ -805,7 +807,15 @@ bool sameMirror(const GrayImage& im, const SceneOptions& opt, Scene* s) {
 void mirrorScene(const GrayImage& im, const SceneOptions& opt, Scene* s) {
     if (s->drops.size() > 1) return;
     const Baseline line = findSurface(im, s->threshold, opt.drop);
-    if (!line.found || !line.mirror) return;
+    if (!line.found || !line.mirror) {   // only the waist of the outline tells where the surface is: near 90 degrees whatever the drop
+        if (!s->surface.reflection || s->drops.size() != 1) return;
+        SceneOptions o = opt;
+        o.surface = s->surface, o.surface->faint = true;
+        Scene again = flatScene(im, o);
+        if (again.drops.size() != 1 || !again.drops[0].a.hasCheck(QStringLiteral("mirror"))) return;
+        s->surface.faint = true, s->drops = std::move(again.drops);
+        return;
+    }
     SceneOptions o = opt;
     o.surface = line;
     Scene m = flatScene(im, o);

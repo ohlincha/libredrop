@@ -7,6 +7,10 @@
 #include <QLocalServer>
 #include "gui/mainwindow.h"
 #include "gui/plotwidget.h"
+#include "gui/frameview.h"
+#include "core/scene.h"
+#include "core/video.h"
+#include "known.h"
 
 #include <QCoreApplication>
 #include <QBuffer>
@@ -271,6 +275,71 @@ private slots:
         QCOMPARE(shown(380, 0), QString("Drop will not reach the sample. Raise the sample by about 2 mm."));
         QVERIFY2(shown(170, 0).startsWith("Live"), "near enough");
         QCOMPARE(shown(170, 5), QString("Needle tilted by 5°. Straighten it."));
+    }
+    // The baseline set by hand is used: single picture, playing, a series, and after the project is opened again. Where
+    // the picture does not decide, the window and the export say what to do.
+    void baselineByHandStays() {
+        qputenv("LIBREDROP_REMOTE", "libredrop-test-hand-" + QByteArray::number(QCoreApplication::applicationPid()));
+        const auto picture = [&](KnownDrop d, const QString& name) {
+            const ld::GrayImage im = draw(d);
+            return ld::toQImage(im).save(dir_.filePath(name));
+        };
+        KnownDrop d;
+        d.left = d.right = 92, d.mirror = true, d.strength = 0.4, d.stage = 0, d.baseY = 330.4;
+        QVERIFY(picture(d, "one.png"));
+        KnownDrop doubtful;
+        doubtful.left = doubtful.right = 124.5844, doubtful.bond = 0.3065, doubtful.half = 99.146, doubtful.strength = 0.3338, doubtful.tilt = 0.3471, doubtful.mirror = true;
+        doubtful.line = -72.238, doubtful.shade = 0.0459, doubtful.dust = 12.002, doubtful.dustX = -122.954, doubtful.blur = 2.1439, doubtful.noise = 0.7689, doubtful.uneven = 0.0131, doubtful.baseY = 380.9389, doubtful.seed = 60093;
+        QVERIFY(picture(doubtful, "two.png"));
+        const auto drive = [&](MainWindow& w, const QString& line) {
+            QStringList a = line.split(' ');
+            const QString c = a.takeFirst();
+            const QJsonObject o = w.remote()->handle({{"cmd", c}, {"args", QJsonArray::fromStringList(a)}, {"cwd", dir_.path()}});
+            if (!o["ok"].toBool()) qWarning().noquote() << line << QJsonDocument(o).toJson(QJsonDocument::Compact);
+            return o;
+        };
+        const auto good = [&](MainWindow& w, const QString& line) { return drive(w, line)["ok"].toBool(); };
+        const auto height = [&](MainWindow& w) { return drive(w, "results")["shape"].toObject()["rows"].toArray(); };
+        QJsonArray byHand;
+        {
+            MainWindow w;
+            w.show();
+            QVERIFY(good(w, "project new hand") && good(w, "project add one.png") && good(w, "open one.png") && good(w, "wait 60"));
+            const QJsonArray found = height(w);
+            QVERIFY(good(w, "baseline 5 315 635 315") && good(w, "wait 60"));
+            byHand = height(w);
+            QVERIFY(!byHand.isEmpty() && byHand != found && drive(w, "baseline")["by_hand"].toBool());
+            QVERIFY(good(w, "open two.png") && good(w, "wait 60"));
+            const auto said = [&] { return drive(w, "results")["messages"].toArray()[1].toString(); };   // (written when the picture is shown)
+            QTRY_VERIFY2_WITH_TIMEOUT(said().contains("Set baseline by hand. Keep the dark edge of the stage out of the picture."), qPrintable(said()), 20000);
+            QVERIFY(good(w, "export two.csv --replace"));
+            QFile f(dir_.filePath("two.csv"));
+            QVERIFY(f.open(QFile::ReadOnly));
+            const QList<QByteArray> lines = f.readAll().trimmed().split('\n');
+            QVERIFY(lines.size() == 2 && lines[0].endsWith(",message") && lines[1].contains("Set baseline by hand. Keep the dark edge"));
+            QCOMPARE(lines[1].split(',')[6], QByteArray());   // (no angle)
+        }
+        MainWindow again;
+        again.show();
+        QVERIFY(good(again, "project open hand") && good(again, "open one.png") && good(again, "wait 60"));
+        QVERIFY(drive(again, "baseline")["by_hand"].toBool());
+        QCOMPARE(height(again), byHand);
+        ld::VideoOptions series;   // several pictures
+        series.scene.surface = ld::Baseline{}, series.scene.surfaceByHand = true;
+        series.scene.surface->p0 = {320, 315}, series.scene.surface->found = true;
+        const ld::VideoResult r = ld::analyzeImages({dir_.filePath("one.png"), dir_.filePath("one.png"), dir_.filePath("one.png")}, series);
+        QVERIFY(r.ok && !r.tracks.empty() && r.tracks[0].points.size() == 3);
+        for (const auto& p : r.tracks[0].points) QCOMPARE(p.drop.a.baseline.p0.y, 315.0);
+        // playing: every frame on the line set by hand
+        QVERIFY(good(again, "open example") && good(again, "wait 120") && good(again, "baseline 10 300 500 300") && good(again, "play"));
+        auto* view = again.findChild<FrameView*>();
+        QVERIFY(view);
+        for (int i = 0; i < 20; ++i) {
+            QTest::qWait(50);
+            if (view->scene()) QCOMPARE(view->scene()->surface.p0.y + std::tan(view->scene()->surface.angle) * (255 - view->scene()->surface.p0.x), 300.0);
+        }
+        QVERIFY(good(again, "stop") && good(again, "baseline auto"));
+        drive(again, "stop");
     }
     void theSimulatorRecords() {
         MainWindow w;

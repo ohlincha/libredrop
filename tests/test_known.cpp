@@ -5,6 +5,7 @@
 #include "core/drop.h"
 #include "core/pendant.h"
 #include "core/report.h"
+#include "core/scene.h"
 #include "known.h"
 
 using namespace ld;
@@ -50,6 +51,34 @@ private slots:
         o.baseline = Baseline{};
         o.baseline->p0 = {320, 320.4}, o.baseline->found = true, o.baselineByHand = true;
         QCOMPARE(analyzeDrop(im, o).baseline.p0.y, 320.4);
+    }
+    // Pictures with several drops' worth of context (window, video, series) take the same line as a single picture, and the
+    // live view, which looks near the last one, finds it as well; a wrong place before does no harm.
+    void sceneTakesTheMirrorLine() {
+        for (double t : {60.0, 88.0, 92.0, 125.0})
+            for (double strength : {0.3, 0.9}) {
+                KnownDrop d;
+                d.left = d.right = t, d.mirror = true, d.strength = strength, d.tilt = 1, d.stage = 0, d.baseY = 330.4;
+                const GrayImage im = draw(d);
+                SceneOptions o;
+                const Scene s = analyzeScene(im, o);
+                QVERIFY2(s.surface.mirror && s.drops.size() == 1 && usable(s.drops[0].a), qPrintable(QStringLiteral("%1, mirror image %2: line %3, %4, %5 drops, %6").arg(t).arg(strength).arg(s.surface.mirror).arg(s.surface.p0.y).arg(s.drops.size()).arg(s.drops.empty() ? QString() : [&] { QString q; for (const Check& c : s.drops[0].a.checks) q += c.id + QLatin1Char(' '); return q; }())));
+                const double angle = angleOf(s.drops[0].a);
+                QVERIFY2(std::abs(angle - t) < 1.5, qPrintable(QStringLiteral("%1: %2").arg(t).arg(angle)));
+                for (double off : {0.0, 2.0, -40.0}) {
+                    o.before = s.surface;
+                    o.before->p0.y += off;
+                    const Scene live = analyzeScene(im, o);
+                    QVERIFY(live.drops.size() == 1);
+                    QVERIFY2(std::abs(angleOf(live.drops[0].a) - angle) < 0.3, qPrintable(QStringLiteral("%1, %2 px off: %3 not %4").arg(t).arg(off).arg(angleOf(live.drops[0].a)).arg(angle)));
+                }
+                o.surface = o.before = s.surface;   // by hand it stays where it is, without the program's doubts
+                o.surface->p0.y -= 9, o.surface->others = {-20, 20}, o.surfaceByHand = true;
+                const Scene hand = analyzeScene(im, o);
+                QCOMPARE(hand.surface.p0.y, o.surface->p0.y);
+                QVERIFY(hand.drops.size() == 1 && !hand.drops[0].a.hasCheck(QStringLiteral("mirror")));
+                QCOMPARE(hand.drops[0].a.baseline.p0.y, o.surface->p0.y);
+            }
     }
     // A round drop on a dark sample is nearly symmetrical, too: its widest row is not the surface.
     void roundDropOnDarkSample() {

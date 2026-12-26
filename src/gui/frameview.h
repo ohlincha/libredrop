@@ -18,6 +18,7 @@ public:
     explicit FrameView(QWidget* parent = nullptr);
     // ids: track id per scene drop (0 = not tracked)
     void setFrame(const QImage& image, const std::optional<ld::Scene>& scene, const QList<int>& ids);
+    const std::optional<ld::Scene>& scene() const { return scene_; }   // what is drawn
     void setChosen(const QList<int>& ids);   // empty: all
     void setMessage(const QString& text);    // shown when there is no image
     void resetView();                        // back to the drops (new file)
