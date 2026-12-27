@@ -21,7 +21,7 @@ Some numbers of earlier versions could be wrong. Analyse these pictures again; e
   picture does not decide, a warning says what to do, and the angle has a large ± or is not given. This holds for single pictures, videos,
   series and the live view.
 - Reflecting sample above a dark stage: a tilted stage, or one that hides part of the mirror image, no longer takes the baseline to the stage.
-- A hanging or falling drop was measured as a drop of about 90° on a surface. Now there is a warning: "No surface seen."
+- A hanging or falling drop was measured as a drop of 90–105° on a surface. Now there is a warning that no surface was seen or that it is not certain.
 - Clear, very round drops with a bright middle: the baseline is not put through the widest place.
 - A drop cut off at the top is no longer taken for the needle when the scale is set.
 - The ± is a little smaller, as the angles are better.
