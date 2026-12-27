@@ -1072,7 +1072,7 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
     };
     // A straight needle is its own mirror image about any row: such a line lies far above the drop, a few needle widths or more,
     // and the drop fits well on the edge.
-    const bool inNeedle = gap > 3 * m.width && misfit(onEdge) < 0.1;
+    const bool inNeedle = gap > 3 * m.width && misfit(onEdge) < std::max(1.0, 0.01 * m.width);   // (a photograph's outline fits to some tenths of a pixel)
     if (apart && !inNeedle && (line.unseen || misfit(onLine) < 99)) return line;   // (light right across below it: it does not stand on the edge)
     if (apart || m.seen()) return misfit(onLine) > 1.5 * misfit(onEdge) + 0.3 ? edge : line;   // (nothing floats; what hangs from a needle has no such twin below its middle)
     const double e = misfit(onEdge), l = misfit(onLine);
