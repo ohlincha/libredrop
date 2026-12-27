@@ -37,7 +37,7 @@ struct Fold {
     Score at(double y, double angle) const {
         const double xc = 0.5 * (x0 + x1), ca = std::cos(angle), sa = std::sin(angle), high = y - top;
         const double half = 0.5 * (x1 - x0), lean = std::abs(sa - stage * ca) * half;
-        const double D = std::min({1.12 * high + 3, bottom - y - lean, y - std::abs(sa) * half - 1});
+        const double D = std::min({1.12 * high + 3, (bottom - y - lean) / std::max(0.1, ca + stage * sa), y - std::abs(sa) * half - 1});   // (along the fold, down to a tilted stage)
         if (high < 4 || D < std::max(4.0, 0.25 * high)) return {};
         const double du = std::max(1.0, 2 * half / 90), dv = std::max(1.0, D / 70);
         double n = 0, a = 0, b = 0, aa = 0, bb = 0, ab = 0;
@@ -138,6 +138,8 @@ MirrorLine findMirrorLine(const GrayImage& full, double T, const Baseline* befor
     const GrayImage small = shrink(full, f), soft = f > 1 ? full : gaussianBlur(full, 1.0);
     auto fold = [&](const GrayImage& g, int k) {
         Fold o{g, std::vector<char>(std::size_t(g.w) + 2, 0), std::max(1.0, (l - 0.35 * w) / k), std::min(g.w - 2.0, (r + 0.35 * w) / k), double(top) / k, double(bottom) / k};
+        if (lean != 0)   // (the stage's depth below the middle of what is folded, which the picture's side can move)
+            o.bottom = double(end[std::size_t(std::clamp(int(std::lround(0.5 * (o.x0 + o.x1) * k)), 0, full.w - 1))]) / k;
         for (int x = 0; x < full.w; ++x)
             if (needle[std::size_t(x)]) o.skip[std::size_t(x / k)] = 1;
         o.scale = k, o.stage = lean;
