@@ -1010,7 +1010,8 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 3.5);
         addCheck(a, opt.baseline && std::abs(fyl->mean() - 90) < 4 ? Check::Error : Check::Warning, QStringLiteral("mirror"), QString::fromUtf8(kMirror));
     }
-    if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.unseen && yl && yl->ok && yl->mean() > 80 && yl->mean() < 106) {   // (no corner at the contact points either)
+    const AngleResult* ylf = a.method(QStringLiteral("young-laplace"));
+    if (const AngleResult* yl = ylf && ylf->ok ? ylf : a.method(QStringLiteral("circle")); a.baseline.unseen && yl && yl->ok && yl->mean() > 80 && yl->mean() < 106) {   // (no corner at the contact points either)
         a.angleUncertainty = std::hypot(a.angleUncertainty, 3.0);
         addCheck(a, Check::Warning, QStringLiteral("nosurface"), QStringLiteral("No surface seen. A hanging or falling drop has no contact angle."));
     }
@@ -1045,7 +1046,7 @@ Baseline chooseBaseline(const GrayImage& im, double T, const DropOptions& opt) {
     Baseline line;
     line.faintly = m.misfit > 0.01;
     line.p0 = m.p0, line.angle = m.angle, line.found = line.reflection = line.mirror = true;
-    line.unseen = !m.seen() && m.strength > 0.95;
+    line.unseen = !m.seen() && m.strength > 0.85;   // (uneven light or a bright spot weakens a twin that is there)
     if (!m.sure()) line.others = {m.low, m.high};
     if (!edge.found) return line;
     const double gap = edge.p0.y + std::tan(edge.angle) * (m.p0.x - edge.p0.x) - m.p0.y;
