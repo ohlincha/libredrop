@@ -1003,9 +1003,12 @@ DropAnalysis measure(const GrayImage& im, const DropOptions& opt) {
     }
     if (const AngleResult& fit = yl.r.ok ? yl.r : circ; fit.ok && a.apexRadiusPx > 0 && fit.rmsPx > std::max(1.0, 0.01 * a.apexRadiusPx))   // the fit misses its outline
         a.angleUncertainty = std::hypot(a.angleUncertainty, 2 * fit.rmsPx / a.apexRadiusPx * kDeg);
-    if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.faint && yl && yl->ok && yl->mean() > 80 && yl->mean() < 97) {
+    // A faint baseline near 90 degrees; above 97 only where the outline is as smooth at the contact points as at the widest row of a hanging drop
+    const AngleResult *fyl = a.method(QStringLiteral("young-laplace")), *ftg = a.method(QStringLiteral("tangent"));
+    if (a.baseline.faint && fyl && fyl->ok && fyl->mean() > 80
+        && (fyl->mean() < 97 || (fyl->mean() < 106 && ftg && ftg->ok && std::abs(ftg->mean() - 90) < 3))) {
         a.angleUncertainty = std::hypot(a.angleUncertainty, 3.5);
-        addCheck(a, opt.baseline && std::abs(yl->mean() - 90) < 4 ? Check::Error : Check::Warning, QStringLiteral("mirror"), QString::fromUtf8(kMirror));
+        addCheck(a, opt.baseline && std::abs(fyl->mean() - 90) < 4 ? Check::Error : Check::Warning, QStringLiteral("mirror"), QString::fromUtf8(kMirror));
     }
     if (const AngleResult* yl = a.method(QStringLiteral("young-laplace")); a.baseline.unseen && yl && yl->ok && yl->mean() > 80 && yl->mean() < 106) {   // (no corner at the contact points either)
         a.angleUncertainty = std::hypot(a.angleUncertainty, 3.0);

@@ -151,6 +151,11 @@ private slots:
                 d.beta = beta, d.b = 70, d.neck = 0.4, d.gap = sample;
                 bad += silent(draw(d), "hanging", beta, sample);
             }
+            for (double neck : {0.26, 0.33}) {   // drawn out: the widest row looks like contact points at about 100 degrees
+                KnownPendant d;
+                d.beta = -0.37, d.b = neck < 0.3 ? 66 : 102, d.neck = neck, d.gap = sample;
+                bad += silent(draw(d), "drawn out", neck, sample);
+            }
         }
         QCOMPARE(bad, 0);
     }
