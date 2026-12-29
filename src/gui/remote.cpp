@@ -326,7 +326,7 @@ Remote::Remote(MainWindow* w) : QObject(w), w_(w) {
         else if (!r.isEmpty() && !a.contains(u("--yes"))) return no(u("Running: %1. Quit?").arg(r), {u("quit --yes")});
         // the answer first, then the window. Dropped when someone signed out or in meanwhile, or when what runs changed
         QTimer::singleShot(100, w_, [this, yes = a.contains(u("--yes")), sessions = w_->sessions_] {
-            if (w_->sessions_ != sessions) return;
+            if (w_->sessions_ != sessions || QApplication::activeModalWidget()) return;   // a sign-in or -out since, or a dialog opened
             if (const QString r = running(); r == u("recording") || (!r.isEmpty() && !yes)) return;
             w_->close();
         });
@@ -776,6 +776,8 @@ bool Remote::listen(QString *why) {
         QLocalSocket other;
         other.connectToServer(name);
         if (other.waitForConnected(300)) return refuse(another);
+        // busy or refused: something is there all the same
+        if (other.error() != QLocalSocket::ServerNotFoundError) return refuse(u("No commands from outside: %1: %2").arg(name, other.errorString()));
     }
 #endif
     if (!server_) {

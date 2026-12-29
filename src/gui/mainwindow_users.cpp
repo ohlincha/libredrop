@@ -165,6 +165,7 @@ void MainWindow::buildUsers(QMenu* file, QAction* before) {
 }
 
 void MainWindow::applySignInSetting() {
+    ++sessions_;   // the sign-in setting changed who measures: a pending remote quit is dropped
     if (signInOn()) {
         if (!signedIn_) {
             closeMeasureWindow();
