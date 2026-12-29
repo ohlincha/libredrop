@@ -1,5 +1,11 @@
 # Versions
 
+## Unreleased
+
+- Commands from outside (LibreDropCLI --remote): on Linux and macOS the socket is in a folder only this user can open; on Windows a
+  second window is refused while the first answers. A socket left by a crash is cleared only when it is certainly dead.
+- `quit` no longer closes the window when someone signed out or in after it was asked for.
+
 ## 0.3.3 (26 December 2026)
 
 Some numbers of earlier versions could be wrong. Analyse these pictures again; everything else stays as it was.

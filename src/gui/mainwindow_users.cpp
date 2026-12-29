@@ -208,6 +208,7 @@ void MainWindow::signIn(const ld::User& user) {
     if (!resumed) clearForNextUser();
     user_ = user;
     signedIn_ = true;
+    ++sessions_;
     QString e;
     if (!rec(recorder_)->signIn(dataRoot(), user.name, user.slug, user.group, &e)) {
         if (ld::gui::said() || ld::gui::dialogsEnabled()) ld::gui::sayWarning(this, tr("Usage log"), e);
@@ -261,6 +262,7 @@ void MainWindow::signOut(const QString& how) {
     rec(recorder_)->signOut(how);
     const QString name = user_.name;
     signedIn_ = false;
+    ++sessions_;
     user_ = ld::User();
     if (signInOn()) {
         top_->setCurrentWidget(login_);

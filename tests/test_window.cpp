@@ -30,6 +30,7 @@
 class TestWindow : public QObject {
     Q_OBJECT
     QTemporaryDir dir_;
+    QTemporaryDir settings_;   // this process's settings
     static InstrumentMenu* menu(MainWindow& w) { return static_cast<InstrumentMenu*>(w.findChild<QComboBox*>("instrumentMenu")); }
     static QPushButton* top(const char* name) {
         for (QWidget* t : QApplication::topLevelWidgets())
@@ -40,6 +41,10 @@ class TestWindow : public QObject {
 private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        // the settings in files of this test process only (also on Windows, where they would be in the registry): copies
+        // of the test running at the same time do not clear each other's
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
         QCoreApplication::setOrganizationName("LibreDropTest");
         QCoreApplication::setApplicationName("test_window");
         QSettings().clear();
@@ -50,7 +55,7 @@ private slots:
     }
     // on a computer slower than the recording the pictures come later, but they are shown, each with its own time
     void playsOnASlowComputer() {
-        qputenv("LIBREDROP_REMOTE", "libredrop-test-slow-" + QByteArray::number(QCoreApplication::applicationPid()));
+        qputenv("LIBREDROP_REMOTE", "ts-" + QByteArray::number(QCoreApplication::applicationPid()));
         const auto normal = qScopeGuard([] { qunsetenv("LIBREDROP_SLOW_FRAMES"); });
         MainWindow w;
         w.show();
@@ -77,7 +82,7 @@ private slots:
     }
     // driven from outside: every control has a command; every command answers, wrong arguments are refused
     void driven() {
-        qputenv("LIBREDROP_REMOTE", "libredrop-test-" + QByteArray::number(QCoreApplication::applicationPid()));
+        qputenv("LIBREDROP_REMOTE", "t-" + QByteArray::number(QCoreApplication::applicationPid()));   // short: macOS allows 104 bytes
         MainWindow w;
         w.show();
         Remote& r = *w.remote();
@@ -108,6 +113,14 @@ private slots:
         QVERIFY2(r.listen(&why), qPrintable(why));
         MainWindow second;
         QVERIFY(!second.remote()->listen(&why) && !why.isEmpty());
+#ifdef Q_OS_UNIX
+        {   // the socket and its lock in a folder of this user that nobody else may enter (also on macOS)
+            const QFileInfo at(dropSocketName());
+            QVERIFY(at.exists() && QFileInfo::exists(at.filePath() + ".lock"));
+            const QFileDevice::Permissions others = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+            QVERIFY(!(QFileInfo(at.absolutePath()).permissions() & others));
+        }
+#endif
         QLocalSocket s;
         s.connectToServer(dropSocketName());
         s.write(QByteArray((1 << 20) + 10, 'x'));
@@ -207,6 +220,11 @@ private slots:
         QVERIFY(!run("usage session " + s[2].toObject()["log"].toString())["entries"].toArray().isEmpty() && !ok("usage session none"));
         QVERIFY(ok("usage export u.csv") && !ok("usage export u.csv") && ok("usage export u.csv --replace"));
         QVERIFY(!ok("idle 7") && ok("idle 30") && run("idle")["sign_out_after_min"].toInt() == 30 && run("idle never")["sign_out_after_min"] == "never");
+        // a quit asked for before a sign-out does not close the window afterwards
+        QVERIFY(ok("quit") && ok("user out"));
+        QTest::qWait(500);
+        QVERIFY(w.isVisible());
+        QVERIFY(ok("user test person"));
         QVERIFY(ok("ask off") && run("state")["user"].toString().isEmpty() && !run("state")["sign_in_page"].toBool());
     }
     void aCameraIsSelectedNotStarted() {
@@ -280,7 +298,7 @@ private slots:
     // The baseline set by hand is used: single picture, playing, a series, and after the project is opened again. Where
     // the picture does not decide, the window and the export say what to do.
     void baselineByHandStays() {
-        qputenv("LIBREDROP_REMOTE", "libredrop-test-hand-" + QByteArray::number(QCoreApplication::applicationPid()));
+        qputenv("LIBREDROP_REMOTE", "th-" + QByteArray::number(QCoreApplication::applicationPid()));
         const auto picture = [&](KnownDrop d, const QString& name) {
             const ld::GrayImage im = draw(d);
             return ld::toQImage(im).save(dir_.filePath(name));

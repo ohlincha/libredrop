@@ -226,6 +226,7 @@ private:
     bool signedIn_ = false;
     bool closing_ = false;
     bool signOutPending_ = false;
+    int sessions_ = 0;                     // sign-ins and sign-outs: a pending remote quit is dropped after one
     QString resumeSlug_;                   // signed out automatically: this user finds everything as they left it
     bool resumeMeasure_ = false, resumeCompare_ = false;
     void clearForNextUser();
