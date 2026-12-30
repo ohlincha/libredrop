@@ -1,5 +1,9 @@
 # Versions
 
+## 0.3.5 (30 December 2026)
+
+- Tests only: the window test no longer depends on which cameras the computer has (it failed on computers with a webcam). The program is unchanged.
+
 ## 0.3.4 (30 December 2026)
 
 - Commands from outside (LibreDropCLI --remote): on Linux and macOS the socket is in a folder only this user can open; on Windows a
