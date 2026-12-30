@@ -52,6 +52,7 @@ private slots:
         qputenv("LIBREDROP_DATA_ROOT", dir_.path().toUtf8());
         qputenv("LIBREDROP_NO_THERMO", "1");
         qputenv("LIBREDROP_FFMPEG_CAMERA", "lavfi:testsrc2");   // a camera that is always there (listed, never opened here)
+        qputenv("LIBREDROP_NO_DEVICE_CAMERAS", "1");   // a webcam on the test computer would be found first
     }
     // on a computer slower than the recording the pictures come later, but they are shown, each with its own time
     void playsOnASlowComputer() {

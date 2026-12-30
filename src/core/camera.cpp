@@ -615,9 +615,10 @@ QString Camera::demoId() { return QStringLiteral("sim:") + QLatin1String(kDemo);
 
 std::vector<CameraInfo> Camera::list(bool withDemo) {
     std::vector<CameraInfo> out;
+    const bool devices = !qEnvironmentVariableIsSet("LIBREDROP_NO_DEVICE_CAMERAS");   // testing: the computer's own cameras left out
 #ifdef __linux__
     QDir d(QStringLiteral("/dev"));
-    QStringList devs = d.entryList({QStringLiteral("video*")}, QDir::System);
+    QStringList devs = devices ? d.entryList({QStringLiteral("video*")}, QDir::System) : QStringList();
     std::sort(devs.begin(), devs.end(), [](const QString& a, const QString& b) { return a.mid(5).toInt() < b.mid(5).toInt(); });
     for (const QString& n : devs) {
         const QString dev = QStringLiteral("/dev/") + n;
@@ -626,7 +627,8 @@ std::vector<CameraInfo> Camera::list(bool withDemo) {
         if (c.openDevice(dev, &err)) out.push_back({dev, c.name()});
     }
 #else
-    for (const CameraInfo& c : FfmpegCamera::listDevices()) out.push_back(c);
+    if (devices)
+        for (const CameraInfo& c : FfmpegCamera::listDevices()) out.push_back(c);
 #endif
     if (withDemo)
         for (const SimSpec& p : simPresets()) out.push_back({QStringLiteral("synth:") + p.name, QStringLiteral("Simulator: ") + p.title});
