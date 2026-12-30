@@ -4,7 +4,7 @@
 
 - Commands from outside (LibreDropCLI --remote): on Linux and macOS the socket is in a folder only this user can open; on Windows a
   second window is refused while the first answers. A socket left by a crash is cleared only when it is certainly dead.
-- `quit` no longer closes the window when someone signed out or in after it was asked for.
+- `quit` no longer closes the window when someone signed out or in after it was asked for. A `quit` sent while the start-up picture shows now ends the program (the window used to open anyway).
 
 ## 0.3.3 (26 December 2026)
 

@@ -326,6 +326,7 @@ Remote::Remote(MainWindow* w) : QObject(w), w_(w) {
         else if (!r.isEmpty() && !a.contains(u("--yes"))) return no(u("Running: %1. Quit?").arg(r), {u("quit --yes")});
         // the answer first, then the window. Dropped when someone signed out or in meanwhile, or when what runs changed
         QTimer::singleShot(100, w_, [this, yes = a.contains(u("--yes")), sessions = w_->sessions_] {
+            if (!w_->isVisible()) { QApplication::quit(); return; }   // still behind the splash: nothing runs yet, and the window must not open after
             if (w_->sessions_ != sessions || QApplication::activeModalWidget()) return;   // a sign-in or -out since, or a dialog opened
             if (const QString r = running(); r == u("recording") || (!r.isEmpty() && !yes)) return;
             w_->close();
