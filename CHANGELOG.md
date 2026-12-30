@@ -1,6 +1,6 @@
 # Versions
 
-## Unreleased
+## 0.3.4 (30 December 2026)
 
 - Commands from outside (LibreDropCLI --remote): on Linux and macOS the socket is in a folder only this user can open; on Windows a
   second window is refused while the first answers. A socket left by a crash is cleared only when it is certainly dead.
