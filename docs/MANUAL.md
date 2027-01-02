@@ -97,7 +97,9 @@ analysed straight away.
 
 1. **Open** it: *File ▸ Open video or image…* (Ctrl+O), or drag the file onto the window. Images (PNG, JPEG, TIFF)
    work too; a picture from a phone or camera that is stored on its side is turned as it says (its EXIF orientation),
-   and all positions (the baseline set by hand, the tables) are in the turned picture. The analysis starts by itself; the status bar shows its progress. *Analyse* runs it again (for
+   and all positions (the baseline set by hand, the tables) are in the turned picture (JPEG, PNG, TIFF, and WebP
+   where it opens). The scale for the camera's frame width is the one for the picture as the camera stored it, so a
+   picture shown upright keeps its calibration; one scale serves both directions (square pixels). The analysis starts by itself; the status bar shows its progress. *Analyse* runs it again (for
    example after changing the scale or the liquid); while it runs, the button reads *Cancel*.
 2. **Check the scale and liquid** in *Measurement*. The liquid (water, DMC, DEC, PC or custom) sets density and
    surface tension for the shape fit. *Measure*: every frame, or 1 in n to make long videos faster.
@@ -288,7 +290,8 @@ While the window is open, everything it can do can also be done from a terminal,
 Without the window, `LibreDropCLI analyze`, `scene`, `video`, `report`, `pendant` and `synth` work on files (`LibreDropCLI --help`).
 Numbers may have a decimal point or a decimal comma (`--volume 2,5`, `--scale 94,2`); lists use commas (`--drops 2,3`),
 with decimal commas semicolons (`--at "0,5;10"`). A number that can't be read stops the command with exit code 2 and
-names the option; nothing is done with it. `report` says how many rows of the table were left out because they have too
+names the option; nothing is done with it. So does a number out of its range (`--fps 0`, `--step 0`), an option given
+twice, or an empty entry in a list (`--drops 2,,3`). `report` says how many rows of the table were left out because they have too
 few cells, and "no drops" for a table without drops.
 
 ## 11. Tips for good images

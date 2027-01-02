@@ -5,10 +5,14 @@
 - Pictures with an EXIF orientation (phones, some cameras) are turned and mirrored as it says, in the window and in
   LibreDropCLI; all eight orientations. Positions (the baseline set by hand, contact points, tables) are in the turned
   picture. A baseline set by hand on such a picture by an earlier version (kept in the picture as stored) is turned when
-  the picture is opened. Saved results are not changed.
+  the picture is opened. Saved results are not changed. The tag is read in JPEG (also after an XMP segment), PNG and
+  WebP (where Qt can open WebP) and TIFF. The calibration is chosen by the camera's frame width as stored (a 1920 px wide
+  frame shown upright stays 94.23 px/mm); one scale for both directions (square pixels).
 - LibreDropCLI: numbers with a decimal comma are read (`--volume 2,5`, `--scale 94,2`). A number that can't be read, or an
   option without its value, stops the command with exit code 2 and names the option; before, it was taken as 0. All
-  numbers are checked before anything is done. Lists with decimal commas: semicolons (`--at "0,5;10"`).
+  numbers are checked before anything is done, also their range (`--fps` and `--seconds` more than 0, `--step` 1 to
+  100000, `--quality` 1 to 100, `--seed` 0 to 4294967295). An option given twice, or an empty entry in a list
+  (`--drops ",,"`, `--at "0,5;;10"`), is an error, too. Lists with decimal commas: semicolons (`--at "0,5;10"`).
 - `LibreDropCLI report`: rows with too few cells that are left out are counted ("note: 2 rows with too few cells left
   out"); a table without drops says "no drops".
 - Matroska videos with frames laced several to a block, or a video track numbered above 127, are read with ffmpeg (the
