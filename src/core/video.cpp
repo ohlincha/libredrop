@@ -6,6 +6,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <algorithm>
 #include <future>
@@ -188,16 +191,28 @@ VideoInfo probeVideo(const QString& path) {
         }
     }
     QByteArray out;
-    if (!run(ffprobeProgram(),
-             {"-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path}, &out,
-             &v.error))
+    // size, and the rotation ffmpeg applies when it decodes (phones, some cameras): then width and height swap
+    QJsonObject st;
+    if (run(ffprobeProgram(),
+            {"-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation",
+             "-of", "json", path}, &out, &v.error))
+        st = QJsonDocument::fromJson(out).object().value(QStringLiteral("streams")).toArray().at(0).toObject();
+    else if (run(ffprobeProgram(),   // (an ffprobe that does not know these entries: the size alone, as before)
+                 {"-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", path}, &out, &v.error)) {
+        const QList<QByteArray> wh = out.trimmed().split(',');
+        v.error.clear();
+        if (wh.size() >= 2) st = {{QStringLiteral("width"), wh[0].toInt()}, {QStringLiteral("height"), wh[1].toInt()}};
+    } else
         return v;
-    const QList<QByteArray> wh = out.trimmed().split(',');
-    if (wh.size() < 2) {
+    v.w = st.value(QStringLiteral("width")).toInt(), v.h = st.value(QStringLiteral("height")).toInt();
+    if (v.w <= 0 || v.h <= 0) {
         v.error = QStringLiteral("no video stream in %1").arg(path);
         return v;
     }
-    v.w = wh[0].toInt(), v.h = wh[1].toInt();
+    double rotation = st.value(QStringLiteral("tags")).toObject().value(QStringLiteral("rotate")).toString().toDouble();
+    for (const QJsonValue& sd : st.value(QStringLiteral("side_data_list")).toArray())
+        if (sd.toObject().contains(QStringLiteral("rotation"))) rotation = sd.toObject().value(QStringLiteral("rotation")).toDouble();
+    if (std::lround(std::abs(rotation)) % 180 == 90) std::swap(v.w, v.h);
     if (!run(ffprobeProgram(),
              {"-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path}, &out,
              &v.error))
@@ -495,6 +510,12 @@ VideoResult analyzeImages(const QStringList& files, const VideoOptions& opt, con
         if (img.isNull()) {
             VideoResult r;
             r.error = QStringLiteral("cannot read %1").arg(f);
+            return r;
+        }
+        if (!images.empty() && (img.width() != images[0].w || img.height() != images[0].h)) {   // one surface for all of them
+            VideoResult r;
+            r.error = QStringLiteral("%1 is %2 x %3 px, the first picture %4 x %5 px: pictures of one series must have the same size")
+                          .arg(QFileInfo(f).fileName()).arg(img.width()).arg(img.height()).arg(images[0].w).arg(images[0].h);
             return r;
         }
         images.push_back(fromQImage(img));
