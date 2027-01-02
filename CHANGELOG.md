@@ -1,5 +1,14 @@
 # Versions
 
+## 0.3.7 (2 January 2027)
+
+- The usage log (logs/usage.csv) saved again by a spreadsheet is read: semicolons or tabs between the columns,
+  Windows-1252 text, dates written back as "2027-01-02 09:00". Before, such a log was read as empty and the next
+  sign-in replaced it with one row: the earlier sessions were lost.
+- A usage log that can't be read for certain (a column the program does not write, a row of another width, a quote
+  left open, a date that can't be read) is never changed: it is kept as it is, and the reason is given at sign-in and
+  in the usage window. Export CSV and the remote `usage` command say so, too.
+
 ## 0.3.6 (2 January 2027)
 
 - Videos: a Matroska file without a time scale is read in milliseconds, as the format says (frame times were 1000 times too
