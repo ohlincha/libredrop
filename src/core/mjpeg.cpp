@@ -105,6 +105,7 @@ QByteArray floatEl(quint32 i, double v) {
 }
 
 constexpr double kTickSeconds = 1e-4;   // timestamps in 0.1 ms
+const QByteArray kUnknownSize = QByteArray::fromHex("01FFFFFFFFFFFFFF");   // 8-byte EBML size "unknown"
 
 }  // namespace
 
@@ -154,13 +155,14 @@ bool MjpegReader::openMatroska(QString* error) {
         if (error) *error = QStringLiteral("no Matroska segment");
         return false;
     }
-    const qint64 segEnd = size < 0 ? fileSize : std::min(fileSize, data + size);
-    double scale = 1e-6;   // TimecodeScale (ns) in seconds
+    // size 0 with more after it: a recording that was never finished (LibreDrop 0.3.5 and earlier): read as unknown
+    const qint64 segEnd = size <= 0 ? fileSize : std::min(fileSize, data + size);
+    double scale = 1e-3;   // TimecodeScale (ns) in seconds; 1 ms when the file leaves it out (the Matroska default)
     int videoTrack = -1;
     bool mjpeg = false;
     pos = data;
     while (pos < segEnd && e.header(pos, &i, &size, &data)) {
-        const bool unknown = size < 0;   // (size and data are reused for the children below)
+        const bool unknown = size < 0 || (size == 0 && i == kCluster);   // (size and data are reused for the children below)
         const qint64 end = unknown ? segEnd : std::min(segEnd, data + size);
         if (i == kInfo) {
             for (qint64 p = data; p < end && e.header(p, &i, &size, &data); p = data + size)
@@ -202,7 +204,7 @@ bool MjpegReader::openMatroska(QString* error) {
                     for (qint64 q = data; q < data + size && e.header(q, &j, &s2, &d2); q = d2 + s2)
                         if (j == kBlock) block = d2, blockSize = s2;
                 }
-                if (block >= 0 && blockSize > 4) {
+                if (block >= 0 && blockSize > 4 && block + blockSize <= fileSize) {   // (a frame cut off by the file's end: left out)
                     f_.seek(block);
                     uchar h[11];
                     f_.read(reinterpret_cast<char*>(h), 11);
@@ -252,6 +254,7 @@ bool MjpegReader::openAvi(QString* error) {
     };
     int stream = -1, videoStream = -1;
     double frameTime = 0;
+    int slot = 0;   // frame times, counting dropped frames (chunks of length 0)
     bool mjpeg = false;
     // walk chunks (LIST/RIFF descend), collect 'NNdc'/'NNdb' chunks of the video stream from every movi list
     std::function<void(qint64, qint64)> walk = [&](qint64 pos, qint64 end) {
@@ -276,9 +279,12 @@ bool MjpegReader::openAvi(QString* error) {
             } else if (cc == "avih" && frameTime == 0) {
                 frameTime = u32(data) * 1e-6;
             } else if (cc.size() == 4 && (cc.endsWith("dc") || cc.endsWith("db")) && videoStream >= 0 &&
-                       cc.left(2).toInt() == videoStream && size > 0) {
-                index_.push_back({data, size});
-                times_.push_back(double(index_.size() - 1) * (frameTime > 0 ? frameTime : 1.0 / 30));
+                       cc.left(2).toInt() == videoStream) {
+                if (size > 0 && data + size <= end) {
+                    index_.push_back({data, size});
+                    times_.push_back(double(slot) * (frameTime > 0 ? frameTime : 1.0 / 30));
+                }
+                ++slot;
             }
             pos = data + size + (size & 1);
         }
@@ -322,7 +328,7 @@ bool MjpegWriter::open(const QString& path, int width, int height, QString* erro
     const QByteArray header = el(kEbml, uintEl(0x4286, 1) + uintEl(0x42F7, 1) + uintEl(0x42F2, 4) + uintEl(0x42F3, 8) +
                                             el(0x4282, "matroska") + uintEl(0x4287, 4) + uintEl(0x4285, 2));
     f_.write(header);
-    f_.write(id(kSegment) + vsize(0, 8));   // size patched in finish()
+    f_.write(id(kSegment) + kUnknownSize);   // size patched in finish(); unknown until then, so a cut-off recording can be read
     segmentData_ = f_.pos();
     QByteArray info = uintEl(kTimecodeScale, quint64(std::llround(kTickSeconds * 1e9))) + el(0x4D80, "LibreDrop") +
                       el(0x5741, "LibreDrop");
@@ -354,7 +360,7 @@ bool MjpegWriter::add(const QByteArray& jpeg, double t) {
         clusterStart_ = f_.pos();
         clusterTime_ = ticks;
         cues_.push_back({ticks, clusterStart_ - segmentData_});
-        f_.write(id(kCluster) + vsize(0, 8) + uintEl(kTimecode, quint64(ticks)));
+        f_.write(id(kCluster) + kUnknownSize + uintEl(kTimecode, quint64(ticks)));   // size patched in closeCluster()
     }
     const auto rel = qint16(ticks - clusterTime_);
     QByteArray head = vsize(1);   // track 1
