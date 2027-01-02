@@ -516,13 +516,13 @@ void Remote::addRecords() {
             if (w_->path_.isEmpty() || w_->info_.w <= 0) return no(u("No file is open."), {u("open FILE")});
             if (scale) {
                 if (w_->scale_->value() <= 0) return no(u("No scale is set."), {u("scale PX_PER_MM")});
-                all.push_back({w_->info_.w, w_->scale_->value(), ld::kNaN, today, tr("scale as set")});
+                all.push_back({w_->sensorW_, w_->scale_->value(), ld::kNaN, today, tr("scale as set")});
             } else {
                 double mm = 0;
                 if (!number(a.value(2), &mm) || mm < 0.05 || mm > 5) return no(u("The needle's outer diameter: 0.05 to 5 mm"), {u("calibration add needle MM")});
                 const double px = w_->shownNeedlePx();
                 if (!std::isfinite(px) || px <= 0) return no(u("The needle could not be measured. Go to a frame where the needle enters from the top edge and try again."), {u("frame NUMBER")});
-                all.push_back({w_->info_.w, px / mm, mm, today, tr("needle %1 px").arg(px, 0, 'f', 1)});
+                all.push_back({w_->sensorW_, px / mm, mm, today, tr("needle %1 px").arg(px, 0, 'f', 1)});
             }
         } else if (what == u("add") || what == u("set")) {
             QMap<QString, QString> m;

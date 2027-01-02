@@ -168,6 +168,9 @@ private:                 // widen the side panel so every table column shows
     QString path_;
     bool isImage_ = false;
     ld::VideoInfo info_;
+    // The camera's frame width, which picks the calibration: for a picture turned by its EXIF orientation the width
+    // as stored (the sensor's), not as shown. One px/mm for both directions (square pixels), so a turn changes nothing else.
+    int sensorW_ = 0;
     bool surfaceIsLine(const std::optional<ld::Scene>& scene) const;   // one straight surface for all that is shown
     double plusMinus(int id, double t) const;                         // of the angle of that drop at that time (NaN: not known)
     QStringList landingNotes() const;                                // why there is no angle, and what to do

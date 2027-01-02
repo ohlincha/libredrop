@@ -18,6 +18,7 @@
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QLabel>
@@ -409,6 +410,31 @@ private slots:
         QVERIFY(drive("open upright.jpg")["ok"].toBool() && drive("wait 60")["ok"].toBool());
         QVERIFY(drive("open turned.jpg")["ok"].toBool() && drive("wait 60")["ok"].toBool());
         QVERIFY(near(view->baselineA(), {20, 270}) && near(view->baselineB(), {460, 285}));
+    }
+    // A picture turned a quarter by its EXIF tag: the calibration is the one of the camera's frame as stored (1920
+    // wide), not of the frame as shown (1280 wide); and the scale is kept for 1920 wide frames.
+    void aTurnedPictureCalibration() {
+        qputenv("LIBREDROP_REMOTE", "tc-" + QByteArray::number(QCoreApplication::applicationPid()));
+        QSettings().remove("scaleFor/1920");
+        QSettings().remove("scaleFor/1280");
+        ld::GrayImage shown(1280, 1920, 200);
+        for (int y = 1400; y < 1920; ++y)
+            for (int x = 0; x < 1280; ++x) shown.at(x, y) = 30;
+        QVERIFY(writeOriented(dir_.filePath("tall.jpg"), shown, 6));   // stored 1920 x 1280, shown 1280 x 1920
+        QCOMPARE(QImageReader(dir_.filePath("tall.jpg")).size(), QSize(1920, 1280));
+        MainWindow w;
+        w.show();
+        const auto drive = [&](const QString& line) {
+            QStringList a = line.split(' ');
+            const QString c = a.takeFirst();
+            return w.remote()->handle({{"cmd", c}, {"args", QJsonArray::fromStringList(a)}, {"cwd", dir_.path()}});
+        };
+        QVERIFY(drive("scale needle 0")["ok"].toBool());
+        QVERIFY(drive("open tall.jpg")["ok"].toBool());
+        drive("wait 60");
+        const QJsonObject sc = drive("scale");
+        QVERIFY2(std::abs(sc["scale_px_per_mm"].toDouble() - 94.23) < 1e-9, qPrintable(QJsonDocument(sc).toJson()));
+        QVERIFY(!QSettings().contains("scaleFor/1280"));
     }
     // A drop cut off at the top is not the needle: the scale is not taken from it.
     void aCutDropIsNoNeedle() {

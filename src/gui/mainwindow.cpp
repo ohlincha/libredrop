@@ -160,7 +160,7 @@ void MainWindow::buildUi() {
                                      tr("Enter the needle's outer diameter under Measurement (needle Ø) to set the scale."));
             return;
         }
-        if (editCalibrations(this, library_->project(), info_.w, scale_->value(), [this] { return shownNeedlePx(); })) {
+        if (editCalibrations(this, library_->project(), sensorW_, scale_->value(), [this] { return shownNeedlePx(); })) {
             library_->save();
             applyProjectContext();
         }
@@ -640,7 +640,7 @@ void MainWindow::scaleFromNeedle() {
     }
     needlePx_ = px;
     scale_->setValue(px / mm);
-    QSettings().setValue(QStringLiteral("scaleFor/%1").arg(info_.w), px / mm);
+    QSettings().setValue(QStringLiteral("scaleFor/%1").arg(sensorW_), px / mm);
     setScaleSource(tr("from the needle: %1 px = %2 mm").arg(px, 0, 'f', 1).arg(mm));
 }
 
@@ -837,7 +837,7 @@ void MainWindow::applyProjectContext() {
         density_->setValue(l->density);
         tension_->setValue(l->tension);
     }
-    const ld::Calibration c = pr.calibrationFor(info_.w);
+    const ld::Calibration c = pr.calibrationFor(sensorW_);
     if (std::isfinite(c.pxPerMm) && !(needlePx_ > 0)) {   // the needle in the recording comes first
         scale_->setValue(c.pxPerMm);
         setScaleSource(tr("the project's calibration (%1)").arg(c.method));
@@ -1092,10 +1092,12 @@ void MainWindow::openFile(const QString& path) {
     checks_->clear();
     isImage_ = !QImageReader::imageFormat(path).isEmpty();
     info_ = {};
+    sensorW_ = 0;
     if (isImage_) {
         const QSize shown = ld::pictureSize(path);   // turned as its EXIF orientation says
         info_.w = shown.width(), info_.h = shown.height();
         info_.times = {0.0};
+        sensorW_ = QImageReader(path).size().width();   // (as stored: the camera's frame)
     } else {
         QApplication::setOverrideCursor(Qt::WaitCursor);
         statusBar()->showMessage(tr("Reading %1…").arg(QFileInfo(path).fileName()));
@@ -1108,12 +1110,13 @@ void MainWindow::openFile(const QString& path) {
             return;
         }
     }
+    if (!isImage_) sensorW_ = info_.w;
     setWindowTitle(QStringLiteral("%1 – LibreDrop").arg(QFileInfo(path).fileName()));
-    const double sc = defaultScale(info_.w);
+    const double sc = defaultScale(sensorW_);
     // the scale kept for this frame width (from the needle or entered), else the built-in one for the Ossila camera
-    if (const QVariant kept = QSettings().value(QStringLiteral("scaleFor/%1").arg(info_.w)); !kept.isNull()) {
+    if (const QVariant kept = QSettings().value(QStringLiteral("scaleFor/%1").arg(sensorW_)); !kept.isNull()) {
         scale_->setValue(kept.toDouble());
-        setScaleSource(tr("as last used for %1 px wide frames").arg(info_.w));
+        setScaleSource(tr("as last used for %1 px wide frames").arg(sensorW_));
     } else if (sc > 0) {
         scale_->setValue(sc);
         setScaleSource(tr("built-in for the Ossila camera"));
@@ -1243,7 +1246,7 @@ ld::Units MainWindow::units() const { return ld::Units{scale_->value()}; }
 void MainWindow::analyse() {
     if (path_.isEmpty() || watcher_.isRunning()) return;
     saveSettings();
-    if (info_.w > 0 && scale_->value() > 0) QSettings().setValue(QStringLiteral("scaleFor/%1").arg(info_.w), scale_->value());
+    if (sensorW_ > 0 && scale_->value() > 0) QSettings().setValue(QStringLiteral("scaleFor/%1").arg(sensorW_), scale_->value());
     cancel_ = std::make_shared<std::atomic<bool>>(false);
     ld::VideoOptions o = options();
     o.cancel = cancel_.get();
