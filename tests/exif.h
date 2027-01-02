@@ -82,7 +82,7 @@ inline bool writeOriented(const QString& path, const ld::GrayImage& shown, int o
     const bool jpeg = format.startsWith("jpg");
     QBuffer b;
     b.open(QIODevice::WriteOnly);
-    QImageWriter w(&b, jpeg ? "jpeg" : format);
+    QImageWriter w(&b, jpeg ? QByteArray("jpeg") : format);   // (one type for MSVC)
     w.setQuality(jpeg ? 95 : 100);   // (WebP 100: lossless)
     if (!w.write(raw)) return false;
     QByteArray data = b.data();
