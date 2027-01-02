@@ -87,6 +87,8 @@ private slots:
         const Run r = cli(args);
         QVERIFY2(r.code == 2 && r.text.startsWith(option + ":"), qPrintable(QString::number(r.code) + " " + r.text));
         QVERIFY(!QFile::exists(dir_.filePath("out.mkv")) && !QFile::exists(dir_.filePath("bad.png")));
+        if (QString(QTest::currentDataTag()) == "seed too big")   // the message names the whole range
+            QVERIFY2(r.text.contains("from 0 to 4294967295"), qPrintable(r.text));
     }
 
     // numbers out of range, given twice, or lists with an empty entry: exit 2 naming the option, before any file is written

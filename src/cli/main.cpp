@@ -58,7 +58,7 @@ qint64 wholeOf(const QString& name, const QString& text, qint64 least = std::num
                qint64 most = std::numeric_limits<int>::max()) {
     const double v = numberOf(name, text);
     if (v != std::floor(v) || v < double(least) || v > double(most)) {
-        const bool lo = least > std::numeric_limits<int>::min(), hi = most < std::numeric_limits<int>::max();
+        const bool lo = least > std::numeric_limits<int>::min(), hi = most != std::numeric_limits<int>::max();
         throw BadOption{lo && hi ? QStringLiteral("%1: \"%2\" is not a whole number from %3 to %4").arg(name, text).arg(least).arg(most)
                         : lo     ? QStringLiteral("%1: \"%2\" is not a whole number, %3 or more").arg(name, text).arg(least)
                                  : QStringLiteral("%1: \"%2\" is not a whole number").arg(name, text)};
