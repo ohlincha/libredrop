@@ -671,7 +671,9 @@ void Remote::addUsers() {
     add("usage", "[USER_OR_GROUP | session LOG [all|warnings|errors] | export FILE.csv [--replace]]", "The usage log, newest first, with the total time; the entries of one session; all of it as CSV", "usage Guest", [this](const QStringList& a) {
         if (!w_->signInOn()) return no(u("Ask who is measuring is off."), {u("ask on")});
         const QString root = MainWindow::dataRoot();
-        QVector<ld::UsageRow> rows = ld::usage::read(root);
+        bool readable = true;
+        QVector<ld::UsageRow> rows = ld::usage::read(root, &readable);
+        if (!readable) return no(ld::usage::unreadableText(root));
         if (a.value(0) == u("export")) {
             QString f;
             if (const auto e = target(a.mid(1), u("usage export"), u("csv"), &f); !e.isEmpty()) return e;
