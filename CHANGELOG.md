@@ -1,5 +1,16 @@
 # Versions
 
+## 0.3.6 (2 January 2027)
+
+- Videos: a Matroska file without a time scale is read in milliseconds, as the format says (frame times were 1000 times too
+  short). A recording cut off by a crash or a full disk can be opened; a half-written last frame is left out. Recordings are
+  written so that this works, and finished ones are unchanged. In AVI files a dropped frame keeps the time of the frames after it.
+- Videos with a rotation (phone MP4s) are read at the size ffmpeg turns them to; their frames were misread.
+- A picture series with pictures of different sizes is refused, naming both sizes.
+- `LibreDropCLI report` on a video table: a volume that was not fitted stays empty (was 0); tables with CR line ends, UTF-16
+  (with or without a byte-order mark), semicolons or tabs with decimal commas, and Latin-1 text are read.
+- Damaged or unusual video files are refused instead of read past their end.
+
 ## 0.3.5 (30 December 2026)
 
 - Tests only: the window test no longer depends on which cameras the computer has (it failed on computers with a webcam). The program is unchanged.
