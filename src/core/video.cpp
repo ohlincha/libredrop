@@ -209,7 +209,7 @@ VideoInfo probeVideo(const QString& path) {
         v.error = QStringLiteral("no video stream in %1").arg(path);
         return v;
     }
-    double rotation = st.value(QStringLiteral("tags")).toObject().value(QStringLiteral("rotate")).toString().toDouble();
+    double rotation = 0;   // the display matrix only: ffmpeg turns the frames by it, not by a "rotate" tag alone
     for (const QJsonValue& sd : st.value(QStringLiteral("side_data_list")).toArray())
         if (sd.toObject().contains(QStringLiteral("rotation"))) rotation = sd.toObject().value(QStringLiteral("rotation")).toDouble();
     if (std::lround(std::abs(rotation)) % 180 == 90) std::swap(v.w, v.h);

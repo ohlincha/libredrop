@@ -140,13 +140,17 @@ SeriesSet seriesOf(const VideoResult& r, const Units& u) {
 }
 
 QString textOf(const QByteArray& b) {
-    auto decode = [&](QStringConverter::Encoding e) { return QStringDecoder(e)(b); };   // (a BOM is skipped)
+    auto decode = [&](QStringConverter::Encoding e) -> QString {   // (a BOM is skipped)
+        QStringDecoder d(e);
+        return d.decode(b);   // converted while the decoder lives
+    };
     if (b.startsWith("\xEF\xBB\xBF")) return decode(QStringConverter::Utf8);
     if (b.startsWith("\xFF\xFE")) return decode(QStringConverter::Utf16LE);
     if (b.startsWith("\xFE\xFF")) return decode(QStringConverter::Utf16BE);
     // UTF-16 without a BOM: text of mostly ASCII has zero bytes on one side
     qsizetype zeroEven = 0, zeroOdd = 0;
-    const qsizetype n = std::min<qsizetype>(b.size(), 4096) & ~qsizetype(1);
+    const qsizetype nl = b.indexOf('\n');   // the header line decides: an ASCII one has no zero byte before its end
+    const qsizetype n = std::min<qsizetype>(nl >= 4 ? nl : b.size(), 256) & ~qsizetype(1);
     for (qsizetype i = 0; i < n; i += 2) zeroEven += b[i] == 0, zeroOdd += b[i + 1] == 0;
     if (n >= 4 && zeroOdd > n / 4 && zeroEven <= n / 16) return decode(QStringConverter::Utf16LE);
     if (n >= 4 && zeroEven > n / 4 && zeroOdd <= n / 16) return decode(QStringConverter::Utf16BE);
@@ -192,7 +196,14 @@ bool readTracksCsv(const QString& textIn, SeriesSet* out, QString* error) {
             break;
         }
     const bool decimalComma = sep != QLatin1Char(',');
-    const QStringList head = cells(lines[0].trimmed(), sep);
+    auto edge = [&](const QString& line) {   // a tab table keeps its empty first and last cells: only spaces and CR trimmed
+        if (sep != QLatin1Char('\t')) return line.trimmed();
+        qsizetype a = 0, z = line.size();
+        while (a < z && (line[a] == QLatin1Char(' ') || line[a] == QLatin1Char('\r'))) ++a;
+        while (z > a && (line[z - 1] == QLatin1Char(' ') || line[z - 1] == QLatin1Char('\r'))) --z;
+        return line.mid(a, z - a);
+    };
+    const QStringList head = cells(edge(lines[0]), sep);
     auto col = [&](const QString& prefix) {
         for (int i = 0; i < head.size(); ++i)
             if (head[i] == prefix || head[i].startsWith(prefix + QLatin1Char('_'))) return i;
@@ -215,9 +226,9 @@ bool readTracksCsv(const QString& textIn, SeriesSet* out, QString* error) {
         return ok ? v : kNaN;
     };
     for (int li = 1; li < lines.size(); ++li) {
-        const QStringList f = cells(sep == QLatin1Char('\t') ? lines[li] : lines[li].trimmed(), sep);   // (empty cells at the end kept)
+        const QStringList f = cells(edge(lines[li]), sep);   // (empty cells at the end kept)
         if (f.size() < head.size() - 1) continue;
-        const int id = f[cDrop].toInt();
+        const int id = f.value(cDrop).toInt();
         if (id < 1) continue;   // (a recording without a measured drop: times and outcome only)
         auto it = std::find_if(s.drops.begin(), s.drops.end(), [&](const DropSeries& d) { return d.id == id; });
         if (it == s.drops.end()) {
@@ -226,7 +237,7 @@ bool readTracksCsv(const QString& textIn, SeriesSet* out, QString* error) {
             it->id = id;
             it->x = val(f, cX);
         }
-        const bool ok = f[cOk] == QLatin1String("1");
+        const bool ok = f.value(cOk) == QLatin1String("1");
         it->t.push_back(val(f, cT));
         it->angle.push_back(ok ? val(f, cAngle) : kNaN);
         it->base.push_back(ok ? val(f, cBase) : kNaN);

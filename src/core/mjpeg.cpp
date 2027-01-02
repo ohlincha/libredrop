@@ -206,10 +206,11 @@ bool MjpegReader::openMatroska(QString* error) {
                 }
                 if (block >= 0 && blockSize > 4 && block + blockSize <= fileSize) {   // (a frame cut off by the file's end: left out)
                     f_.seek(block);
-                    uchar h[11];
+                    uchar h[11] = {};
                     f_.read(reinterpret_cast<char*>(h), 11);
                     int tl = 1;
                     while (tl <= 8 && !(h[0] & (0x80 >> (tl - 1)))) ++tl;
+                    if (tl > 8 || blockSize < tl + 4) { p = data + size; continue; }   // not a block header: left out
                     const int track = h[0] & (0xFF >> tl);   // (track numbers above 127 are not expected)
                     const auto rel = qint16(quint16(h[tl] << 8 | h[tl + 1]));
                     const int lacing = (h[tl + 2] >> 1) & 3;
@@ -257,7 +258,8 @@ bool MjpegReader::openAvi(QString* error) {
     int slot = 0;   // frame times, counting dropped frames (chunks of length 0)
     bool mjpeg = false;
     // walk chunks (LIST/RIFF descend), collect 'NNdc'/'NNdb' chunks of the video stream from every movi list
-    std::function<void(qint64, qint64)> walk = [&](qint64 pos, qint64 end) {
+    std::function<void(qint64, qint64, int)> walk = [&](qint64 pos, qint64 end, int depth) {
+        if (depth > 16) return;   // (AVI nests a few lists; deeper is not a recording)
         while (pos + 8 <= end) {
             const QByteArray cc = fourcc(pos);
             const qint64 size = u32(pos + 4);
@@ -265,7 +267,7 @@ bool MjpegReader::openAvi(QString* error) {
             if (cc == "LIST" || cc == "RIFF") {
                 const QByteArray type = fourcc(data);
                 if (type == "strl") ++stream;
-                walk(data + 4, std::min(end, data + size));
+                walk(data + 4, std::min(end, data + size), depth + 1);
             } else if (cc == "strh" && fourcc(data) == "vids" && videoStream < 0) {
                 videoStream = stream;
                 const quint32 scale = u32(data + 20), rate = u32(data + 24);
@@ -278,8 +280,8 @@ bool MjpegReader::openAvi(QString* error) {
                 if (c == "MJPG") mjpeg = true;
             } else if (cc == "avih" && frameTime == 0) {
                 frameTime = u32(data) * 1e-6;
-            } else if (cc.size() == 4 && (cc.endsWith("dc") || cc.endsWith("db")) && videoStream >= 0 &&
-                       cc.left(2).toInt() == videoStream) {
+            } else if (bool num = false; cc.size() == 4 && (cc.endsWith("dc") || cc.endsWith("db")) && videoStream >= 0 &&
+                       cc.left(2).toInt(&num) == videoStream && num) {
                 if (size > 0 && data + size <= end) {
                     index_.push_back({data, size});
                     times_.push_back(double(slot) * (frameTime > 0 ? frameTime : 1.0 / 30));
@@ -289,7 +291,7 @@ bool MjpegReader::openAvi(QString* error) {
             pos = data + size + (size & 1);
         }
     };
-    walk(0, fileSize);
+    walk(0, fileSize, 0);
     if (videoStream < 0) {
         if (error) *error = QStringLiteral("no video stream");
         return false;

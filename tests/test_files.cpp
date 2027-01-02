@@ -231,6 +231,69 @@ private slots:
     }
 
     // Motion-JPEG frames without Huffman tables (many cameras leave them out): decoded with the standard tables
+    // codex review 01-02
+    void aviOtherChunkIds() {   // "ABdc" is not stream 0: no dropped frame
+        QTemporaryDir dir;
+        const QString path = dir.filePath("ab.avi");
+        const QByteArray a = encodeJpeg(pattern(64, 32, 1), 90);
+        QByteArray f = avi(64, 32, 1, 10, {a, a});
+        const QByteArray ab = chunk("ABdc", {});
+        const qsizetype at = f.lastIndexOf("00dc");   // before the second frame
+        f.insert(at, ab);
+        f.replace(4, 4, le32(quint32(f.size() - 8)));
+        const qsizetype movi = f.indexOf("movi") - 8;   // the LIST size of movi grows too
+        QByteArray sz = f.mid(movi + 4, 4);
+        const quint32 old = quint32(uchar(sz[0])) | quint32(uchar(sz[1])) << 8 | quint32(uchar(sz[2])) << 16 | quint32(uchar(sz[3])) << 24;
+        f.replace(movi + 4, 4, le32(old + quint32(ab.size())));
+        QVERIFY(write(path, f));
+        MjpegReader r;
+        QString err;
+        QVERIFY2(r.open(path, &err), qPrintable(err));
+        QCOMPARE(r.frames(), 2);
+        QVERIFY2(std::abs(r.times()[1] - 0.1) < 1e-9, qPrintable(QString::number(r.times()[1])));
+    }
+    void aviDeepNesting() {   // lists inside lists, far deeper than any recording: refused, no crash
+        QTemporaryDir dir;
+        const QString path = dir.filePath("deep.avi");
+        QByteArray inner;
+        for (int i = 0; i < 20000; ++i) inner = list("junk", inner);
+        QVERIFY(write(path, QByteArray("RIFF") + le32(quint32(inner.size() + 4)) + "AVI " + inner));
+        MjpegReader r;
+        QString err;
+        QVERIFY(!r.open(path, &err));
+    }
+    void matroskaBadBlockHeader() {   // a last block whose track byte is 0: left out, no read past the header
+        QTemporaryDir dir;
+        const QString path = dir.filePath("bad.mkv");
+        const QByteArray j = encodeJpeg(pattern(64, 32, 1), 90);
+        QByteArray f = mkvHead(64, 32, QByteArray());
+        f += el(0x1F43B675, uel(0xE7, 0) + simpleBlock(0, j) + simpleBlock(100, j) + el(0xA3, QByteArray("\x00\x00\x00\x00\x00", 5)));
+        QVERIFY(write(path, f));
+        MjpegReader r;
+        QString err;
+        QVERIFY2(r.open(path, &err), qPrintable(err));
+        QCOMPARE(r.frames(), 2);
+    }
+    void tableShortRowAndLeadingTab() {
+        SeriesSet b;
+        QString err;
+        // a row one cell short, ok the last column: not read past it
+        QVERIFY2(readTracksCsv(textOf("drop;time_s;needle;angle_deg;base_mm;volume_uL;ok\n1;0;0;60;2;3\n1;0,1;0;61;2;3;1\n"), &b, &err), qPrintable(err));
+        QCOMPARE(int(b.drops.size()), 1);
+        // a tab table with an empty first column: cells stay in place
+        SeriesSet c;
+        QVERIFY2(readTracksCsv(textOf("\tdrop\ttime_s\tneedle\tok\tangle_deg\tbase_mm\tvolume_uL\n\t1\t0\t0\t1\t60\t2\t3\n"), &c, &err), qPrintable(err));
+        QCOMPARE(int(c.drops.size()), 1);
+        QVERIFY(!c.drops.empty() && std::abs(c.drops[0].angle[0] - 60) < 1e-9);
+    }
+    void asciiWithZerosLater() {   // zero bytes far into an ASCII table do not make it UTF-16
+        QByteArray t = "drop,time_s,needle,ok,angle_deg,base_mm,volume_uL,message\n1,0,0,1,60,2,3,";
+        if (t.size() & 1) t += 'x';
+        for (int i = 0; i < 1500; ++i) t += QByteArray("A\0", 2);
+        t += "\n";
+        QVERIFY(textOf(t).startsWith(QStringLiteral("drop,time_s")));
+    }
+
     void jpegWithoutHuffmanTables() {
         const QByteArray full = encodeJpeg(pattern(64, 32, 3), 90);
         QByteArray bare;
