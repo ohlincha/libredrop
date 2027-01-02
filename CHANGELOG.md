@@ -1,6 +1,6 @@
 # Versions
 
-## Not released
+## 0.3.8 (2 January 2027)
 
 - Pictures with an EXIF orientation (phones, some cameras) are turned and mirrored as it says, in the window and in
   LibreDropCLI; all eight orientations. Positions (the baseline set by hand, contact points, tables) are in the turned
