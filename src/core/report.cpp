@@ -226,7 +226,10 @@ bool readTracksCsv(const QString& textIn, SeriesSet* out, QString* error) {
     };
     for (int li = 1; li < lines.size(); ++li) {
         const QStringList f = cells(edge(lines[li]), sep);   // (empty cells at the end kept)
-        if (f.size() < head.size() - 1) continue;
+        if (f.size() < head.size() - 1) {
+            ++s.skippedRows;
+            continue;
+        }
         const int id = f.value(cDrop).toInt();
         if (id < 1) continue;   // (a recording without a measured drop: times and outcome only)
         auto it = std::find_if(s.drops.begin(), s.drops.end(), [&](const DropSeries& d) { return d.id == id; });
@@ -245,7 +248,7 @@ bool readTracksCsv(const QString& textIn, SeriesSet* out, QString* error) {
         it->left.push_back(ok ? val(f, cLeft) : kNaN);
         it->right.push_back(ok ? val(f, cRight) : kNaN);
         it->height.push_back(ok ? val(f, cHeight) : kNaN);
-        it->needle.push_back(f[cNeedle] == QLatin1String("1"));
+        it->needle.push_back(f.value(cNeedle) == QLatin1String("1"));
     }
     *out = std::move(s);
     return true;

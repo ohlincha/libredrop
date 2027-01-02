@@ -23,6 +23,8 @@ public:
     QByteArray jpeg(int i);              // the frame's JPEG data
     bool frame(int i, GrayImage* out);   // decoded to grey levels
     QString format() const { return format_; }
+    // After a failed open: a Matroska Motion-JPEG file this reader leaves to ffmpeg (laced blocks, track number > 127).
+    bool needsFfmpeg() const { return needsFfmpeg_; }
 
 private:
     struct Entry {
@@ -36,6 +38,7 @@ private:
     std::vector<double> times_;
     int w_ = 0, h_ = 0;
     QString format_;
+    bool needsFfmpeg_ = false;
 };
 
 // Matroska Motion-JPEG writer. Call add() for each frame (JPEG data and time in seconds), then finish().

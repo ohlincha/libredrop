@@ -6,6 +6,7 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <cmath>
@@ -49,11 +50,11 @@ QByteArray simpleBlock(int rel, const QByteArray& jpeg) {
     h.append(char(0x81)).append(char((rel >> 8) & 0xFF)).append(char(rel & 0xFF)).append(char(0x80));
     return el(0xA3, h + jpeg);
 }
-QByteArray mkvHead(int w, int h, const QByteArray& info) {
+QByteArray mkvHead(int w, int h, const QByteArray& info, quint64 track = 1) {
     QByteArray f = el(0x1A45DFA3, el(0x4282, "matroska") + uel(0x4287, 4) + uel(0x4285, 2));
     f += ebmlId(0x18538067) + kUnknown;
     if (!info.isNull()) f += el(0x1549A966, info);
-    f += el(0x1654AE6B, el(0xAE, uel(0xD7, 1) + uel(0x83, 1) + el(0x86, "V_MJPEG") + el(0xE0, uel(0xB0, quint64(w)) + uel(0xBA, quint64(h)))));
+    f += el(0x1654AE6B, el(0xAE, uel(0xD7, track) + uel(0x83, 1) + el(0x86, "V_MJPEG") + el(0xE0, uel(0xB0, quint64(w)) + uel(0xBA, quint64(h)))));
     return f;
 }
 
@@ -274,12 +275,62 @@ private slots:
         QVERIFY2(r.open(path, &err), qPrintable(err));
         QCOMPARE(r.frames(), 2);
     }
+    // Matroska files the reader leaves to ffmpeg: frames laced several to a block, a video track numbered above 127.
+    // With ffmpeg they are read by it; without it the error says plainly that the frames cannot be read.
+    void matroskaLacedOrHighTrack() {
+        QTemporaryDir dir;
+        const QByteArray j = encodeJpeg(pattern(64, 32, 1), 90);
+        QByteArray laced = mkvHead(64, 32, QByteArray());
+        QByteArray lh;   // track 1, time 0, fixed-size lacing (flags 0x84), two frames of the same size
+        lh.append(char(0x81)).append(char(0)).append(char(0)).append(char(0x84)).append(char(1));
+        laced += el(0x1F43B675, uel(0xE7, 0) + el(0xA3, lh + j + j) + simpleBlock(100, j));
+        QByteArray high = mkvHead(64, 32, QByteArray(), 200);
+        const auto block200 = [&](int rel) {   // track 200: a two-byte track number
+            QByteArray h("\x40\xC8", 2);
+            h.append(char(rel >> 8)).append(char(rel & 0xFF)).append(char(0x80));
+            return el(0xA3, h + j);
+        };
+        high += el(0x1F43B675, uel(0xE7, 0) + block200(0) + block200(100) + block200(200));
+        QProcess probe;
+        probe.start(ffmpegProgram(), {QStringLiteral("-version")});
+        const bool ffmpeg = probe.waitForFinished(10000) && probe.exitCode() == 0;
+        for (const auto& [name, data] : {std::pair{"laced.mkv", laced}, std::pair{"track200.mkv", high}}) {
+            const QString path = dir.filePath(name);
+            QVERIFY(write(path, data));
+            MjpegReader r;
+            QString err;
+            QVERIFY(!r.open(path, &err));
+            QVERIFY2(r.needsFfmpeg(), qPrintable(err));
+            {
+                qputenv("LIBREDROP_FFMPEG", dir.filePath("none/ffmpeg").toUtf8());
+                const auto back = qScopeGuard([] { qunsetenv("LIBREDROP_FFMPEG"); });
+                const VideoInfo none = probeVideo(path);
+                QVERIFY(none.times.empty());
+                QVERIFY2(none.error.contains("cannot be read") && none.error.contains("ffmpeg"), qPrintable(none.error));
+                const VideoResult vr = analyzeVideo(path, VideoOptions{});
+                QVERIFY(!vr.ok && vr.tracks.empty() && vr.error == none.error);
+            }
+            if (!ffmpeg) continue;
+            const VideoInfo info = probeVideo(path);
+            QVERIFY2(info.error.isEmpty(), qPrintable(info.error));
+            QVERIFY(!info.native && info.w == 64 && info.h == 32 && info.times.size() >= 2);
+            GrayImage g;
+            QVERIFY2(readFrameAt(path, info, 0, &g, &err), qPrintable(err));
+            QVERIFY(g.w == 64 && g.h == 32 && g.at(5, 5) < 100 && g.at(50, 25) > 150);
+        }
+        if (!ffmpeg) QSKIP("ffmpeg not installed: read through ffmpeg not checked");
+    }
     void tableShortRowAndLeadingTab() {
         SeriesSet b;
         QString err;
         // a row one cell short, ok the last column: not read past it
         QVERIFY2(readTracksCsv(textOf("drop;time_s;needle;angle_deg;base_mm;volume_uL;ok\n1;0;0;60;2;3\n1;0,1;0;61;2;3;1\n"), &b, &err), qPrintable(err));
         QCOMPARE(int(b.drops.size()), 1);
+        QCOMPARE(b.skippedRows, 0);
+        SeriesSet cut;   // rows two or more cells short: left out and counted (the report says so)
+        QVERIFY2(readTracksCsv(textOf("drop,time_s,needle,ok,angle_deg,base_mm,volume_uL\n1,0,0,1,60,2,3\n1,0.1\n2,0.2,0\n1,0.3,0,1,59,2,3\n"), &cut, &err), qPrintable(err));
+        QCOMPARE(cut.skippedRows, 2);
+        QVERIFY(cut.drops.size() == 1 && cut.drops[0].t.size() == 2);
         // a tab table with an empty first column: cells stay in place
         SeriesSet c;
         QVERIFY2(readTracksCsv(textOf("\tdrop\ttime_s\tneedle\tok\tangle_deg\tbase_mm\tvolume_uL\n\t1\t0\t0\t1\t60\t2\t3\n"), &c, &err), qPrintable(err));

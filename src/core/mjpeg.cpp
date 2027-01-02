@@ -115,6 +115,7 @@ const QByteArray kUnknownSize = QByteArray::fromHex("01FFFFFFFFFFFFFF");   // 8-
 bool MjpegReader::open(const QString& path, QString* error) {
     f_.setFileName(path);
     index_.clear();
+    needsFfmpeg_ = false;
     times_.clear();
     if (!f_.open(QIODevice::ReadOnly)) {
         if (error) *error = QStringLiteral("cannot read %1").arg(path);
@@ -212,10 +213,17 @@ bool MjpegReader::openMatroska(QString* error) {
                     int tl = 1;
                     while (tl <= 8 && !(h[0] & (0x80 >> (tl - 1)))) ++tl;
                     if (tl > 8 || blockSize < tl + 4) { p = data + size; continue; }   // not a block header: left out
-                    const int track = h[0] & (0xFF >> tl);   // (track numbers above 127 are not expected)
+                    quint64 track = h[0] & (0xFF >> tl);   // the whole track number (a longer one: not the video)
+                    for (int k = 1; k < tl; ++k) track = (track << 8) | h[k];
                     const auto rel = qint16(quint16(h[tl] << 8 | h[tl + 1]));
                     const int lacing = (h[tl + 2] >> 1) & 3;
-                    if (track == videoTrack && lacing == 0) {
+                    if (track == quint64(videoTrack) && lacing != 0) {   // several frames in one block: ffmpeg reads them
+                        if (error) *error = QStringLiteral("frames stored several to a block (laced)");
+                        needsFfmpeg_ = true;
+                        index_.clear();
+                        return false;
+                    }
+                    if (track == quint64(videoTrack)) {
                         const qint64 off = block + tl + 3;
                         index_.push_back({off, block + blockSize - off});
                         times_.push_back(double(clusterTime + rel) * scale);
@@ -231,6 +239,12 @@ bool MjpegReader::openMatroska(QString* error) {
     }
     if (videoTrack < 0) {
         if (error) *error = QStringLiteral("no video track");
+        return false;
+    }
+    if (videoTrack > 127) {   // (not written by cameras or LibreDrop): ffmpeg reads it
+        if (error) *error = QStringLiteral("video track number %1 (above 127)").arg(videoTrack);
+        needsFfmpeg_ = true;
+        index_.clear();
         return false;
     }
     if (!mjpeg) {

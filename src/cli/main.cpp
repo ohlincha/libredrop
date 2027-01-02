@@ -310,7 +310,11 @@ int main(int argc, char** argv) {
         double tEnd = 0;   // (the table doesn't keep the recording's end: the last measured frame)
         for (const ld::DropSeries& d : set.drops)
             if (!d.t.empty()) tEnd = std::max(tEnd, d.t.back());
+        if (set.skippedRows > 0)
+            out(QStringLiteral("note: %1 %2 with too few cells left out").arg(set.skippedRows).arg(set.skippedRows == 1 ? "row" : "rows"));
+        const bool any = !set.drops.empty();
         ld::selectDrops(&set, dropIds(a));
+        if (set.drops.empty()) out(any ? QStringLiteral("no drops with the numbers %1 in the table").arg(arg(a, "--drops")) : QStringLiteral("no drops"));
         printSummaries(set, soakOptions(a, tEnd));
         return savePlot(a, set) ? 0 : 1;
     }

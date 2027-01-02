@@ -180,19 +180,27 @@ VideoResult track(std::vector<Measured> frames, const VideoOptions& opt) {
 
 VideoInfo probeVideo(const QString& path) {
     VideoInfo v;
+    QString onlyFfmpeg;   // why this Motion-JPEG file is left to ffmpeg
     if (!qEnvironmentVariableIsSet("LIBREDROP_FFMPEG_ONLY")) {   // Motion-JPEG (camera format, LibreDrop copies): no ffmpeg
         MjpegReader r;
-        if (r.open(path)) {
+        QString why;
+        if (r.open(path, &why)) {
             v.w = r.width(), v.h = r.height();
             v.times = r.times();
             v.native = true;
             v.format = r.format();
             return v;
         }
+        if (r.needsFfmpeg()) onlyFfmpeg = why;
     }
     QByteArray out;
     // size, and the rotation ffmpeg applies when it decodes (phones, some cameras): then width and height swap
     QJsonObject st;
+    if (!onlyFfmpeg.isEmpty() && !run(ffprobeProgram(), {QStringLiteral("-version")}, &out, &v.error)) {   // said plainly
+        v.error = QStringLiteral("The frames of %1 cannot be read: this Matroska file needs ffmpeg (%2), and ffmpeg was not found. "
+                                 "Install ffmpeg, or set LIBREDROP_FFMPEG to it.").arg(QFileInfo(path).fileName(), onlyFfmpeg);
+        return v;
+    }
     if (run(ffprobeProgram(),
             {"-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation",
              "-of", "json", path}, &out, &v.error))

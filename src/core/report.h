@@ -46,6 +46,7 @@ struct DropSeries {
 struct SeriesSet {
     std::vector<DropSeries> drops;
     QString lenUnit = QStringLiteral("px"), volUnit = QStringLiteral("px3");
+    int skippedRows = 0;                // (read from a table) rows with too few cells, left out
 };
 SeriesSet seriesOf(const VideoResult& r, const Units& u);
 // Text of a file: UTF-8 or UTF-16 (with or without a BOM), else Latin-1.
