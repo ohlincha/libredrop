@@ -15,7 +15,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <cmath>
 #include <cstdio>
+#include <limits>
+#include <tuple>
+#include <utility>
 
 #include "gui/remoteclient.h"
 #include "core/camera.h"
@@ -31,15 +35,46 @@
 #include "core/video.h"
 
 namespace {
+struct BadOption {   // a wrong option: its message, exit code 2
+    QString message;
+};
 QString arg(const QStringList& a, const QString& name, const QString& def = {}) {
     const auto i = a.indexOf(name);
-    return i >= 0 && i + 1 < a.size() ? a[i + 1] : def;
+    if (i >= 0 && i + 1 >= a.size()) throw BadOption{QStringLiteral("%1: the value is missing").arg(name)};
+    return i >= 0 ? a[i + 1] : def;
 }
 void out(const QString& s) { std::fputs(qPrintable(s + QLatin1Char('\n')), stdout); }
 
+// Numbers on the command line: a decimal point or a decimal comma (2.5 or 2,5). A number that can't be read, or an
+// option without its value, is an error naming the option (exit code 2), never taken as 0.
+double numberOf(const QString& name, const QString& text) {
+    bool ok = false;
+    const double v = QString(text).trimmed().replace(QLatin1Char(','), QLatin1Char('.')).toDouble(&ok);
+    if (!ok || !std::isfinite(v)) throw BadOption{QStringLiteral("%1: \"%2\" is not a number").arg(name, text)};
+    return v;
+}
+int wholeOf(const QString& name, const QString& text, int least = std::numeric_limits<int>::min()) {
+    const double v = numberOf(name, text);
+    if (v != std::floor(v) || v < least || v > std::numeric_limits<int>::max())
+        throw BadOption{least > std::numeric_limits<int>::min() ? QStringLiteral("%1: \"%2\" is not a whole number, %3 or more").arg(name, text).arg(least)
+                                                                : QStringLiteral("%1: \"%2\" is not a whole number").arg(name, text)};
+    return int(v);
+}
+double num(const QStringList& a, const QString& name, double def) { return a.contains(name) ? numberOf(name, arg(a, name)) : def; }
+int whole(const QStringList& a, const QString& name, int def, int least = std::numeric_limits<int>::min()) {
+    return a.contains(name) ? wholeOf(name, arg(a, name), least) : def;
+}
+
+// two whole numbers, as 640x480 or 300,700
+std::pair<int, int> pairOf(const QStringList& a, const QString& name, QChar sep, const QString& def, const QString& what, int least) {
+    const QString v = arg(a, name, def);
+    if (v.count(sep) != 1) throw BadOption{QStringLiteral("%1: %2 (not \"%3\")").arg(name, what, v)};
+    return {wholeOf(name, v.section(sep, 0, 0), least), wholeOf(name, v.section(sep, 1, 1), least)};
+}
+
 QList<int> dropIds(const QStringList& a) {
     QList<int> ids;
-    for (const QString& x : arg(a, "--drops").split(QLatin1Char(','), Qt::SkipEmptyParts)) ids << x.toInt();
+    for (const QString& x : arg(a, "--drops").split(QLatin1Char(','), Qt::SkipEmptyParts)) ids << wholeOf("--drops", x, 1);
     return ids;
 }
 
@@ -75,9 +110,11 @@ ld::SoakOptions soakOptions(const QStringList& a, double videoEnd) {
     const QString times = arg(a, "--at");
     if (!times.isEmpty()) {
         so.times.clear();
-        for (const QString& x : times.split(QLatin1Char(','), Qt::SkipEmptyParts)) so.times.push_back(x.toDouble());
+        // 1,10,30; with decimal commas the times are separated by semicolons: 0,5;10
+        const QChar sep = times.contains(QLatin1Char(';')) ? QLatin1Char(';') : QLatin1Char(',');
+        for (const QString& x : times.split(sep, Qt::SkipEmptyParts)) so.times.push_back(numberOf("--at", x));
     }
-    so.evaporation = arg(a, "--evaporation", "0").toDouble();
+    so.evaporation = num(a, "--evaporation", 0);
     so.videoEnd = videoEnd;
     return so;
 }
@@ -94,11 +131,37 @@ bool savePlot(const QStringList& a, const ld::SeriesSet& set) {
 }
 }  // namespace
 
+int cli(const QStringList& a);
+
 int main(int argc, char** argv) {
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");   // plots need fonts
     QGuiApplication app(argc, argv);
     const QStringList a = app.arguments().mid(1);
     if (a.value(0) == QLatin1String("--remote")) return dropRemote(a.mid(1));   // the open window (help: all commands)
+    try {
+        return cli(a);
+    } catch (const BadOption& e) {
+        out(e.message);
+        return 2;
+    }
+}
+
+// Every number given is checked before anything is done (no camera opened, no file written with a wrong one).
+static void checkNumbers(const QStringList& a) {
+    for (const char* n : {"--scale", "--density", "--tension", "--step", "--start", "--end", "--fps", "--evaporation", "--theta",
+                          "--bond", "--radius", "--tilt", "--needle", "--needle-tilt", "--needle-aside", "--needle-bend",
+                          "--needle-droplet", "--volume", "--seconds", "--from", "--to", "--every"})
+        num(a, QLatin1String(n), 0);
+    for (const char* n : {"--step", "--exposure", "--quality", "--bottom"}) whole(a, QLatin1String(n), 0);
+    whole(a, "--seed", 0, 0);
+    dropIds(a);
+    soakOptions(a, 0);
+    if (a.contains("--size")) pairOf(a, "--size", QLatin1Char('x'), {}, "width x height in pixels, as 640x480", 1);
+    if (a.contains("--rows")) pairOf(a, "--rows", QLatin1Char(','), {}, "two rows, as 300,700", 0);
+}
+
+int cli(const QStringList& a) {
+    if (a.value(0) != QLatin1String("--help")) checkNumbers(a);
     if (a.isEmpty() || a[0] == QLatin1String("--help")) {
         out(QStringLiteral("LibreDropCLI --remote COMMAND [arguments]   (drives the open window; --remote help: all commands)\n"
                            "LibreDropCLI analyze IMAGE... [--scale PX_PER_MM --density KG_M3 --tension MN_M]\n"
@@ -108,7 +171,9 @@ int main(int argc, char** argv) {
                            "LibreDropCLI report TABLE.csv [--drops 2,3] [--plot PNG]\n"
                            "LibreDropCLI synth --theta DEG [--bond B] [--radius PX] [--tilt DEG] [--needle GAP_PX] [--needle-tilt DEG] [--needle-aside PX] [--needle-bend PX] [--needle-droplet PX] -o FILE\n"
                            "LibreDropCLI cameras | record OUT.mkv [--camera DEV] [--size WxH] [--seconds S] ...\n"
-                           "LibreDropCLI simulate PRESET -o OUT.mkv (simulated drops with the true values; no PRESET: list)"));
+                           "LibreDropCLI simulate PRESET -o OUT.mkv (simulated drops with the true values; no PRESET: list)\n"
+                           "Numbers: 2.5 or 2,5. Lists (--drops 2,3, --at 1,10,30) use commas; with decimal commas, semicolons: --at \"0,5;10\".\n"
+                           "A number that can't be read is an error (exit code 2). Pictures are turned as their EXIF orientation says."));
         return a.isEmpty() ? 1 : 0;
     }
     if (a[0] == QLatin1String("cameras")) {   // cameras, their modes and settings
@@ -138,11 +203,11 @@ int main(int argc, char** argv) {
         QString err;
         auto cam = ld::Camera::open(id, &err);
         if (!cam) { out(err); return 1; }
-        const QString size = arg(a, "--size", "1920x1080");
-        ld::CameraMode want{size.section(QLatin1Char('x'), 0, 0).toInt(), size.section(QLatin1Char('x'), 1, 1).toInt(), 0};
+        const auto [sw, sh] = pairOf(a, "--size", QLatin1Char('x'), "1920x1080", "width x height in pixels, as 640x480", 1);
+        ld::CameraMode want{sw, sh, 0};
         for (const ld::CameraMode& m : cam->modes()) if (m.w == want.w && m.h == want.h) want.fps = m.fps;
-        if (a.contains(QStringLiteral("--fps"))) want.fps = arg(a, "--fps").toDouble();
-        const int exposure = arg(a, "--exposure", "39").toInt();
+        if (a.contains(QStringLiteral("--fps"))) want.fps = num(a, "--fps", 0);
+        const int exposure = whole(a, "--exposure", 39);
         if (!cam->start(want, &err)) { out(err); return 1; }
         cam->applyOssilaSettings(exposure);   // after starting: opening the stream can reset controls
         QJsonObject meta, sample, ctl;
@@ -156,7 +221,7 @@ int main(int argc, char** argv) {
         meta[QStringLiteral("controls")] = ctl;
         for (const char* k : {"sample", "batch", "side", "direction", "liquid"})
             if (const QString v = arg(a, QStringLiteral("--") + QLatin1String(k)); !v.isEmpty()) sample[QLatin1String(k)] = v;
-        if (a.contains(QStringLiteral("--volume"))) sample[QStringLiteral("volume_ul")] = arg(a, "--volume").toDouble();
+        if (a.contains(QStringLiteral("--volume"))) sample[QStringLiteral("volume_ul")] = num(a, "--volume", 0);
         meta[QStringLiteral("sample")] = sample;
         if (const ld::ThermoReading room = ld::roomConditions(ld::readThermometers()); std::isfinite(room.temperature)) {
             meta[QStringLiteral("temperature_c")] = std::round(room.temperature * 100) / 100;
@@ -166,7 +231,7 @@ int main(int argc, char** argv) {
         ld::Recorder rec;
         rec.preSeconds = 0;
         if (!rec.start(a[1], m.w, m.h, meta, &err)) { out(err); return 1; }
-        const double seconds = arg(a, "--seconds", "5").toDouble();
+        const double seconds = num(a, "--seconds", 5);
         ld::CameraFrame f;
         double t0 = -1;
         long long bytes = 0;
@@ -202,9 +267,9 @@ int main(int argc, char** argv) {
             for (const ld::SimSpec& p : ld::simPresets()) out(QStringLiteral("  %1  %2").arg(p.name, -14).arg(p.title));
             return 1;
         }
-        if (a.contains(QStringLiteral("--seconds"))) sp.seconds = arg(a, "--seconds").toDouble();
-        if (a.contains(QStringLiteral("--fps"))) sp.fps = arg(a, "--fps").toDouble();
-        if (a.contains(QStringLiteral("--seed"))) sp.seed = arg(a, "--seed").toUInt();
+        if (a.contains(QStringLiteral("--seconds"))) sp.seconds = num(a, "--seconds", 0);
+        if (a.contains(QStringLiteral("--fps"))) sp.fps = num(a, "--fps", 0);
+        if (a.contains(QStringLiteral("--seed"))) sp.seed = std::uint32_t(whole(a, "--seed", 0, 0));
         if (a.contains(QStringLiteral("--half"))) sp = ld::simScaled(sp, 0.5);
         const QString file = arg(a, "-o", sp.name + QStringLiteral(".mkv"));
         QString truthFile = arg(a, "--truth");
@@ -246,15 +311,15 @@ int main(int argc, char** argv) {
     }
     if (a[0] == QLatin1String("synth")) {
         ld::SynthDrop d;
-        d.thetaDeg = arg(a, "--theta", "90").toDouble();
-        d.bond = arg(a, "--bond", "0.1").toDouble();
-        d.apexRadiusPx = arg(a, "--radius", "200").toDouble();
-        d.tiltDeg = arg(a, "--tilt", "0").toDouble();
+        d.thetaDeg = num(a, "--theta", 90);
+        d.bond = num(a, "--bond", 0.1);
+        d.apexRadiusPx = num(a, "--radius", 200);
+        d.tiltDeg = num(a, "--tilt", 0);
         if (a.contains("--needle")) {
             d.needle = true;
-            d.needleGapPx = arg(a, "--needle").toDouble();
-            d.needleTiltDeg = arg(a, "--needle-tilt", "0").toDouble(), d.needleOffsetPx = arg(a, "--needle-aside", "0").toDouble();
-            d.needleBendPx = arg(a, "--needle-bend", "0").toDouble(), d.needleDropletPx = arg(a, "--needle-droplet", "0").toDouble();
+            d.needleGapPx = num(a, "--needle", 0);
+            d.needleTiltDeg = num(a, "--needle-tilt", 0), d.needleOffsetPx = num(a, "--needle-aside", 0);
+            d.needleBendPx = num(a, "--needle-bend", 0), d.needleDropletPx = num(a, "--needle-droplet", 0);
         }
         const QString file = arg(a, "-o", "drop.png");
         if (!ld::toQImage(ld::renderDrop(d)).save(file)) {
@@ -270,11 +335,10 @@ int main(int argc, char** argv) {
             return 1;
         }
         ld::CompactOptions co;
-        co.quality = arg(a, "--quality", "85").toInt();
-        co.step = arg(a, "--step", "1").toInt();
-        const QString rows = arg(a, "--rows");
-        if (!rows.isEmpty()) {
-            co.y0 = rows.section(QLatin1Char(','), 0, 0).toInt(), co.y1 = rows.section(QLatin1Char(','), 1, 1).toInt();
+        co.quality = whole(a, "--quality", 85);
+        co.step = whole(a, "--step", 1);
+        if (a.contains("--rows")) {
+            std::tie(co.y0, co.y1) = pairOf(a, "--rows", QLatin1Char(','), {}, "two rows, as 300,700", 0);
         } else {   // from a quick analysis (every 10th frame)
             ld::VideoOptions vo;
             vo.step = 10;
@@ -320,14 +384,14 @@ int main(int argc, char** argv) {
     }
     if (a[0] == QLatin1String("video")) {
         ld::VideoOptions vo;
-        vo.scene.drop.pxPerMm = arg(a, "--scale", "0").toDouble();
-        vo.scene.drop.densityDiff = arg(a, "--density", "0").toDouble();
-        vo.scene.drop.surfaceTension = arg(a, "--tension", "0").toDouble();
+        vo.scene.drop.pxPerMm = num(a, "--scale", 0);
+        vo.scene.drop.densityDiff = num(a, "--density", 0);
+        vo.scene.drop.surfaceTension = num(a, "--tension", 0);
         vo.scene.drop.staticMeasurement = false;
-        vo.step = arg(a, "--step", "1").toInt();
-        vo.start = arg(a, "--start", "0").toDouble();
-        if (a.contains("--end")) vo.end = arg(a, "--end").toDouble();
-        vo.fps = arg(a, "--fps", "0").toDouble();
+        vo.step = whole(a, "--step", 1);
+        vo.start = num(a, "--start", 0);
+        if (a.contains("--end")) vo.end = num(a, "--end", 0);
+        vo.fps = num(a, "--fps", 0);
         QStringList inputs;
         for (int i = 1; i < a.size(); ++i) {
             if (a[i].startsWith(QLatin1String("-"))) ++i;
@@ -375,10 +439,10 @@ int main(int argc, char** argv) {
     }
     if (a[0] == QLatin1String("pendant")) {   // surface tension from a hanging drop (image, or video frames)
         ld::PendantOptions po;
-        po.pxPerMm = arg(a, "--scale", "0").toDouble();
-        po.densityDiff = arg(a, "--density", "997").toDouble();
-        po.needleMm = arg(a, "--needle", "0").toDouble();
-        const int bottom = arg(a, "--bottom", "0").toInt();   // use rows above this one only (the surface)
+        po.pxPerMm = num(a, "--scale", 0);
+        po.densityDiff = num(a, "--density", 997);
+        po.needleMm = num(a, "--needle", 0);
+        const int bottom = whole(a, "--bottom", 0);   // use rows above this one only (the surface)
         auto run = [&](const ld::GrayImage& full, const QString& what) {
             const ld::GrayImage im = bottom > 0 ? ld::crop(full, 0, 0, full.w, std::min(bottom, full.h)) : full;
             const ld::PendantResult r = ld::analyzePendant(im, po);
@@ -402,8 +466,8 @@ int main(int argc, char** argv) {
             out(info.error);
             return 1;
         }
-        const double t0 = arg(a, "--from", "0").toDouble(), t1 = arg(a, "--to", QString::number(t0)).toDouble();
-        const double every = arg(a, "--every", "0").toDouble();
+        const double t0 = num(a, "--from", 0), t1 = num(a, "--to", t0);
+        const double every = num(a, "--every", 0);
         double last = -1e9;
         for (int i = 0; i < int(info.times.size()); ++i) {
             const double t = info.times[std::size_t(i)];
@@ -421,9 +485,9 @@ int main(int argc, char** argv) {
     }
     if (a[0] == QLatin1String("scene")) {
         ld::SceneOptions so;
-        so.drop.pxPerMm = arg(a, "--scale", "0").toDouble();
-        so.drop.densityDiff = arg(a, "--density", "0").toDouble();
-        so.drop.surfaceTension = arg(a, "--tension", "0").toDouble();
+        so.drop.pxPerMm = num(a, "--scale", 0);
+        so.drop.densityDiff = num(a, "--density", 0);
+        so.drop.surfaceTension = num(a, "--tension", 0);
         int rc = 0;
         for (int i = 1; i < a.size(); ++i) {
             if (a[i].startsWith(QLatin1String("--"))) {
@@ -482,9 +546,9 @@ int main(int argc, char** argv) {
         return 1;
     }
     ld::DropOptions opt;
-    opt.pxPerMm = arg(a, "--scale", "0").toDouble();
-    opt.densityDiff = arg(a, "--density", "0").toDouble();
-    opt.surfaceTension = arg(a, "--tension", "0").toDouble();
+    opt.pxPerMm = num(a, "--scale", 0);
+    opt.densityDiff = num(a, "--density", 0);
+    opt.surfaceTension = num(a, "--tension", 0);
     int rc = 0;
     for (int i = 1; i < a.size(); ++i) {
         if (a[i].startsWith(QLatin1String("--"))) {

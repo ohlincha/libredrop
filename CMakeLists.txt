@@ -67,6 +67,10 @@ foreach(src ${TEST_SOURCES})
     qt_add_resources(${name} test_files PREFIX "/" FILES docs/MANUAL.md docs/METHODS.md examples/water_on_glass.mkv)
     target_link_libraries(${name} PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Network)
   endif()
+  if(name STREQUAL "test_cli")   # runs the command-line program
+    target_compile_definitions(${name} PRIVATE CLI_PROGRAM="$<TARGET_FILE:libredrop-cli>")
+    add_dependencies(${name} libredrop-cli)
+  endif()
   target_compile_definitions(${name} PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   add_test(NAME ${name} COMMAND ${name})
   # widget tests need no display (CI has none): Qt's offscreen platform everywhere

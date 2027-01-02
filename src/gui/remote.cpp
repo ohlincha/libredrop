@@ -297,7 +297,11 @@ Remote::Remote(MainWindow* w) : QObject(w), w_(w) {
             const QString k = x.section('=', 0, 0), v = x.section('=', 1);
             if (!x.contains('=') || !QStringList{u("quality"), u("rows"), u("every")}.contains(k)) continue;
             a.removeAll(x);
-            if (k == u("quality")) co.quality = v.toInt(); else if (k == u("every")) co.step = v.toInt(); else co.y0 = v.section('-', 0, 0).toInt(), co.y1 = v.section('-', 1).toInt();
+            if (k == u("quality")) co.quality = v.toInt(); else if (k == u("every")) co.step = v.toInt(); else {   // (a row that can't be read: refused below, never 0)
+                bool g0 = false, g1 = false;
+                co.y0 = v.section('-', 0, 0).toInt(&g0), co.y1 = v.section('-', 1).toInt(&g1);
+                if (!g0 || !g1) co.y0 = co.y1 = -1;
+            }
         }
         if (co.quality < 30 || co.quality > 100) return no(u("quality: 30 to 100"));
         if (co.step < 1 || co.step > 1000) return no(u("every: 1 to 1000"));
