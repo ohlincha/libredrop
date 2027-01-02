@@ -24,7 +24,7 @@ class TestCli : public QObject {
         p.setWorkingDirectory(dir_.path());
         p.start(QStringLiteral(CLI_PROGRAM), args);
         if (!p.waitForFinished(120000)) return {-1, QStringLiteral("(still running after 2 min)")};
-        return {p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1, QString::fromUtf8(p.readAll())};
+        return {p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1, QString::fromUtf8(p.readAll()).remove(QLatin1Char('\r'))};   // (Windows line ends)
     }
     bool write(const QString& name, const QByteArray& data) {
         QFile f(dir_.filePath(name));
