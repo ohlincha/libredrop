@@ -53,28 +53,43 @@ double numberOf(const QString& name, const QString& text) {
     if (!ok || !std::isfinite(v)) throw BadOption{QStringLiteral("%1: \"%2\" is not a number").arg(name, text)};
     return v;
 }
-int wholeOf(const QString& name, const QString& text, int least = std::numeric_limits<int>::min()) {
+// A whole number in least..most (64-bit: --seed takes 0 to 4294967295).
+qint64 wholeOf(const QString& name, const QString& text, qint64 least = std::numeric_limits<int>::min(),
+               qint64 most = std::numeric_limits<int>::max()) {
     const double v = numberOf(name, text);
-    if (v != std::floor(v) || v < least || v > std::numeric_limits<int>::max())
-        throw BadOption{least > std::numeric_limits<int>::min() ? QStringLiteral("%1: \"%2\" is not a whole number, %3 or more").arg(name, text).arg(least)
-                                                                : QStringLiteral("%1: \"%2\" is not a whole number").arg(name, text)};
-    return int(v);
+    if (v != std::floor(v) || v < double(least) || v > double(most)) {
+        const bool lo = least > std::numeric_limits<int>::min(), hi = most < std::numeric_limits<int>::max();
+        throw BadOption{lo && hi ? QStringLiteral("%1: \"%2\" is not a whole number from %3 to %4").arg(name, text).arg(least).arg(most)
+                        : lo     ? QStringLiteral("%1: \"%2\" is not a whole number, %3 or more").arg(name, text).arg(least)
+                                 : QStringLiteral("%1: \"%2\" is not a whole number").arg(name, text)};
+    }
+    return qint64(v);
 }
 double num(const QStringList& a, const QString& name, double def) { return a.contains(name) ? numberOf(name, arg(a, name)) : def; }
-int whole(const QStringList& a, const QString& name, int def, int least = std::numeric_limits<int>::min()) {
-    return a.contains(name) ? wholeOf(name, arg(a, name), least) : def;
+int whole(const QStringList& a, const QString& name, int def, int least = std::numeric_limits<int>::min(),
+          int most = std::numeric_limits<int>::max()) {
+    return a.contains(name) ? int(wholeOf(name, arg(a, name), least, most)) : def;
 }
 
 // two whole numbers, as 640x480 or 300,700
 std::pair<int, int> pairOf(const QStringList& a, const QString& name, QChar sep, const QString& def, const QString& what, int least) {
     const QString v = arg(a, name, def);
     if (v.count(sep) != 1) throw BadOption{QStringLiteral("%1: %2 (not \"%3\")").arg(name, what, v)};
-    return {wholeOf(name, v.section(sep, 0, 0), least), wholeOf(name, v.section(sep, 1, 1), least)};
+    return {int(wholeOf(name, v.section(sep, 0, 0), least)), int(wholeOf(name, v.section(sep, 1, 1), least))};
+}
+
+// A list of numbers: every entry must be there ("2,,3" or "2," is an error, not a shorter list).
+QStringList entries(const QString& name, const QString& list, QChar sep) {
+    const QStringList v = list.split(sep);
+    for (const QString& x : v)
+        if (x.trimmed().isEmpty()) throw BadOption{QStringLiteral("%1: \"%2\" has an empty entry").arg(name, list)};
+    return v;
 }
 
 QList<int> dropIds(const QStringList& a) {
     QList<int> ids;
-    for (const QString& x : arg(a, "--drops").split(QLatin1Char(','), Qt::SkipEmptyParts)) ids << wholeOf("--drops", x, 1);
+    if (!a.contains("--drops")) return ids;
+    for (const QString& x : entries("--drops", arg(a, "--drops"), QLatin1Char(','))) ids << int(wholeOf("--drops", x, 1));
     return ids;
 }
 
@@ -107,12 +122,16 @@ void printSummaries(const ld::SeriesSet& set, const ld::SoakOptions& so = {}, co
 
 ld::SoakOptions soakOptions(const QStringList& a, double videoEnd) {
     ld::SoakOptions so;
-    const QString times = arg(a, "--at");
-    if (!times.isEmpty()) {
+    if (a.contains("--at")) {
+        const QString times = arg(a, "--at");
         so.times.clear();
         // 1,10,30; with decimal commas the times are separated by semicolons: 0,5;10
         const QChar sep = times.contains(QLatin1Char(';')) ? QLatin1Char(';') : QLatin1Char(',');
-        for (const QString& x : times.split(sep, Qt::SkipEmptyParts)) so.times.push_back(numberOf("--at", x));
+        for (const QString& x : entries("--at", times, sep)) {
+            const double t = numberOf("--at", x);
+            if (t < 0) throw BadOption{QStringLiteral("--at: \"%1\" is not a time, 0 s or more").arg(x)};
+            so.times.push_back(t);
+        }
     }
     so.evaporation = num(a, "--evaporation", 0);
     so.videoEnd = videoEnd;
@@ -146,18 +165,48 @@ int main(int argc, char** argv) {
     }
 }
 
-// Every number given is checked before anything is done (no camera opened, no file written with a wrong one).
+// Every number given is checked before anything is done (no camera opened, no file written with a wrong one):
+// read, in its range, and given once (a second --theta is an error, not ignored).
 static void checkNumbers(const QStringList& a) {
-    for (const char* n : {"--scale", "--density", "--tension", "--step", "--start", "--end", "--fps", "--evaporation", "--theta",
-                          "--bond", "--radius", "--tilt", "--needle", "--needle-tilt", "--needle-aside", "--needle-bend",
-                          "--needle-droplet", "--volume", "--seconds", "--from", "--to", "--every"})
-        num(a, QLatin1String(n), 0);
-    for (const char* n : {"--step", "--exposure", "--quality", "--bottom"}) whole(a, QLatin1String(n), 0);
-    whole(a, "--seed", 0, 0);
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    struct Range {
+        const char* name;
+        double least, most;
+        bool above;   // more than least (not least itself)
+    };
+    static const Range ranges[] = {
+        {"--scale", 0, inf, false}, {"--density", -inf, inf, false}, {"--tension", 0, inf, false},
+        {"--start", 0, inf, false}, {"--end", 0, inf, false}, {"--fps", 0, 10000, true}, {"--seconds", 0, 86400, true},
+        {"--evaporation", -inf, inf, false}, {"--theta", 0, 180, true}, {"--bond", 0, inf, false}, {"--radius", 0, 100000, true},
+        {"--tilt", -90, 90, false}, {"--needle", -inf, inf, false}, {"--needle-tilt", -90, 90, false},
+        {"--needle-aside", -inf, inf, false}, {"--needle-bend", -inf, inf, false}, {"--needle-droplet", 0, inf, false},
+        {"--volume", 0, inf, true}, {"--from", 0, inf, false}, {"--to", 0, inf, false}, {"--every", 0, inf, false}};
+    for (const Range& r : ranges) {
+        const QString n = QLatin1String(r.name);
+        if (!a.contains(n)) continue;
+        const QString text = arg(a, n);
+        const double v = numberOf(n, text);
+        if (v < r.least || v > r.most || (r.above && v == r.least))
+            throw BadOption{r.most == inf ? QStringLiteral("%1: \"%2\" is not %3 %4").arg(n, text, r.above ? "more than" : "at least").arg(r.least)
+                            : r.least == -inf ? QStringLiteral("%1: \"%2\" is not at most %3").arg(n, text).arg(r.most)
+                                              : QStringLiteral("%1: \"%2\" is not %3 %4 to %5").arg(n, text, r.above ? "more than" : "from").arg(r.least).arg(r.most)};
+    }
+    whole(a, "--step", 0, 1, 100000);
+    whole(a, "--quality", 0, 1, 100);
+    whole(a, "--exposure", 0, 1, 1000000);
+    whole(a, "--bottom", 0, 0, 1000000);
+    if (a.contains("--seed")) wholeOf("--seed", arg(a, "--seed"), 0, std::numeric_limits<std::uint32_t>::max());
+    if (a.contains("--seconds") && a.contains("--fps") && num(a, "--seconds", 0) * num(a, "--fps", 0) > 1e7)
+        throw BadOption{QStringLiteral("--seconds, --fps: more than 10 000 000 frames")};
     dropIds(a);
     soakOptions(a, 0);
     if (a.contains("--size")) pairOf(a, "--size", QLatin1Char('x'), {}, "width x height in pixels, as 640x480", 1);
     if (a.contains("--rows")) pairOf(a, "--rows", QLatin1Char(','), {}, "two rows, as 300,700", 0);
+    for (const char* n : {"--scale", "--density", "--tension", "--step", "--start", "--end", "--fps", "--evaporation", "--theta",
+                          "--bond", "--radius", "--tilt", "--needle", "--needle-tilt", "--needle-aside", "--needle-bend",
+                          "--needle-droplet", "--volume", "--seconds", "--from", "--to", "--every", "--exposure", "--quality",
+                          "--bottom", "--seed", "--drops", "--at", "--size", "--rows"})
+        if (a.count(QLatin1String(n)) > 1) throw BadOption{QStringLiteral("%1: given more than once").arg(QLatin1String(n))};
 }
 
 int cli(const QStringList& a) {
@@ -269,7 +318,7 @@ int cli(const QStringList& a) {
         }
         if (a.contains(QStringLiteral("--seconds"))) sp.seconds = num(a, "--seconds", 0);
         if (a.contains(QStringLiteral("--fps"))) sp.fps = num(a, "--fps", 0);
-        if (a.contains(QStringLiteral("--seed"))) sp.seed = std::uint32_t(whole(a, "--seed", 0, 0));
+        if (a.contains(QStringLiteral("--seed"))) sp.seed = std::uint32_t(wholeOf("--seed", arg(a, "--seed"), 0, std::numeric_limits<std::uint32_t>::max()));
         if (a.contains(QStringLiteral("--half"))) sp = ld::simScaled(sp, 0.5);
         const QString file = arg(a, "-o", sp.name + QStringLiteral(".mkv"));
         QString truthFile = arg(a, "--truth");

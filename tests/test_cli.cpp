@@ -89,6 +89,53 @@ private slots:
         QVERIFY(!QFile::exists(dir_.filePath("out.mkv")) && !QFile::exists(dir_.filePath("bad.png")));
     }
 
+    // numbers out of range, given twice, or lists with an empty entry: exit 2 naming the option, before any file is written
+    void refusedNumbers_data() {
+        QTest::addColumn<QStringList>("args");
+        QTest::addColumn<QString>("option");
+        QTest::newRow("huge step") << QStringList{"compact", "none.mkv", "out.mkv", "--rows", "0,100", "--step", "268435456"} << "--step";
+        QTest::newRow("step 0") << QStringList{"video", "point.png", "--step", "0"} << "--step";
+        QTest::newRow("quality 0") << QStringList{"compact", "none.mkv", "out.mkv", "--rows", "0,100", "--quality", "0"} << "--quality";
+        QTest::newRow("fps 0") << QStringList{"simulate", "glass", "--fps", "0", "-o", "out.mkv"} << "--fps";
+        QTest::newRow("fps negative") << QStringList{"video", "point.png", "--fps", "-5"} << "--fps";
+        QTest::newRow("seconds negative") << QStringList{"simulate", "glass", "--seconds", "-1", "-o", "out.mkv"} << "--seconds";
+        QTest::newRow("seconds 0") << QStringList{"record", "out.mkv", "--camera", "sim:none.mkv", "--seconds", "0"} << "--seconds";
+        QTest::newRow("start negative") << QStringList{"video", "point.png", "--start", "-1"} << "--start";
+        QTest::newRow("theta 0") << QStringList{"synth", "--theta", "0", "-o", "bad.png"} << "--theta";
+        QTest::newRow("radius 0") << QStringList{"synth", "--radius", "0", "-o", "bad.png"} << "--radius";
+        QTest::newRow("seed too big") << QStringList{"simulate", "glass", "--seed", "4294967296", "-o", "out.mkv"} << "--seed";
+        QTest::newRow("seed negative") << QStringList{"simulate", "glass", "--seed", "-1", "-o", "out.mkv"} << "--seed";
+        QTest::newRow("theta twice") << QStringList{"synth", "--theta", "90", "--theta", "rubbish", "-o", "bad.png"} << "--theta";
+        QTest::newRow("scale twice") << QStringList{"analyze", "point.png", "--scale", "90", "--scale", "91"} << "--scale";
+        QTest::newRow("drops twice") << QStringList{"report", "table.csv", "--drops", "1", "--drops", "2"} << "--drops";
+        QTest::newRow("drops empty entries") << QStringList{"report", "table.csv", "--drops", ",,"} << "--drops";
+        QTest::newRow("drops trailing comma") << QStringList{"report", "table.csv", "--drops", "1,2,"} << "--drops";
+        QTest::newRow("drops empty") << QStringList{"report", "table.csv", "--drops", ""} << "--drops";
+        QTest::newRow("at empty entry") << QStringList{"report", "table.csv", "--at", "0,5;;10"} << "--at";
+        QTest::newRow("at double comma") << QStringList{"report", "table.csv", "--at", "1,,10"} << "--at";
+        QTest::newRow("at negative") << QStringList{"report", "table.csv", "--at", "-1"} << "--at";
+    }
+    void refusedNumbers() {
+        QFETCH(QStringList, args);
+        QFETCH(QString, option);
+        const Run r = cli(args);
+        QVERIFY2(r.code == 2 && r.text.startsWith(option + ":"), qPrintable(QString::number(r.code) + " " + r.text));
+        QVERIFY(!QFile::exists(dir_.filePath("out.mkv")) && !QFile::exists(dir_.filePath("bad.png")));
+    }
+
+    // the seed takes the whole unsigned 32-bit range; a large step reads the first frame and ends
+    void seedAndStep() {
+        Run r = cli({"simulate", "glass", "--seconds", "0.5", "--fps", "10", "--seed", "4294967295", "-o", "seed.mkv"});
+        QVERIFY2(r.code == 0 && QFile::exists(dir_.filePath("seed.mkv")), qPrintable(r.text));
+        QVERIFY(QFile(dir_.filePath("seed.json")).open(QIODevice::ReadOnly));
+        QFile j(dir_.filePath("seed.json"));
+        QVERIFY(j.open(QIODevice::ReadOnly) && j.readAll().contains("seed 4294967295"));
+        r = cli({"simulate", "glass", "--seconds", "0.5", "--fps", "10", "--seed", "0", "-o", "seed0.mkv"});
+        QVERIFY2(r.code == 0, qPrintable(r.text));
+        r = cli({"compact", "seed.mkv", "compact.mkv", "--rows", "0,100", "--step", "100000"});
+        QVERIFY2(r.code == 0 && QFile::exists(dir_.filePath("compact.mkv")), qPrintable(r.text));
+    }
+
     void reportNotes() {
         const QByteArray head = "drop,time_s,needle,ok,angle_deg,base_mm,volume_uL\n";
         QVERIFY(write("short.csv", head + "1,0,0,1,60,2,3\n1,0.1\n1,0.2,0\n1,0.3,0,1,59,2,3\n"));
