@@ -1,5 +1,20 @@
 # Versions
 
+## Not released
+
+- Pictures with an EXIF orientation (phones, some cameras) are turned and mirrored as it says, in the window and in
+  LibreDropCLI; all eight orientations. Positions (the baseline set by hand, contact points, tables) are in the turned
+  picture. A baseline set by hand on such a picture by an earlier version (kept in the picture as stored) is turned when
+  the picture is opened. Saved results are not changed.
+- LibreDropCLI: numbers with a decimal comma are read (`--volume 2,5`, `--scale 94,2`). A number that can't be read, or an
+  option without its value, stops the command with exit code 2 and names the option; before, it was taken as 0. All
+  numbers are checked before anything is done. Lists with decimal commas: semicolons (`--at "0,5;10"`).
+- `LibreDropCLI report`: rows with too few cells that are left out are counted ("note: 2 rows with too few cells left
+  out"); a table without drops says "no drops".
+- Matroska videos with frames laced several to a block, or a video track numbered above 127, are read with ffmpeg (the
+  frames were misread or left out). Without ffmpeg LibreDrop says plainly that the frames cannot be read.
+- `--remote compact rows=...`: rows that can't be read are refused.
+
 ## 0.3.7 (2 January 2027)
 
 - The usage log (logs/usage.csv) saved again by a spreadsheet is read: semicolons or tabs between the columns,

@@ -96,7 +96,8 @@ analysed straight away.
 ## 4. Analysing a recording
 
 1. **Open** it: *File ▸ Open video or image…* (Ctrl+O), or drag the file onto the window. Images (PNG, JPEG, TIFF)
-   work too. The analysis starts by itself; the status bar shows its progress. *Analyse* runs it again (for
+   work too; a picture from a phone or camera that is stored on its side is turned as it says (its EXIF orientation),
+   and all positions (the baseline set by hand, the tables) are in the turned picture. The analysis starts by itself; the status bar shows its progress. *Analyse* runs it again (for
    example after changing the scale or the liquid); while it runs, the button reads *Cancel*.
 2. **Check the scale and liquid** in *Measurement*. The liquid (water, DMC, DEC, PC or custom) sets density and
    surface tension for the shape fit. *Measure*: every frame, or 1 in n to make long videos faster.
@@ -284,6 +285,12 @@ While the window is open, everything it can do can also be done from a terminal,
 - The camera driver's own dialog (`camera driver`, Windows) can be opened, but only used by hand.
 - With two windows open, the commands go to the one opened first.
 
+Without the window, `LibreDropCLI analyze`, `scene`, `video`, `report`, `pendant` and `synth` work on files (`LibreDropCLI --help`).
+Numbers may have a decimal point or a decimal comma (`--volume 2,5`, `--scale 94,2`); lists use commas (`--drops 2,3`),
+with decimal commas semicolons (`--at "0,5;10"`). A number that can't be read stops the command with exit code 2 and
+names the option; nothing is done with it. `report` says how many rows of the table were left out because they have too
+few cells, and "no drops" for a table without drops.
+
 ## 11. Tips for good images
 
 - **Backlight on, lens cap off.** The drop must be a dark shape on a bright background.
@@ -312,7 +319,8 @@ While the window is open, everything it can do can also be done from a terminal,
 | **"No needle found"** when setting the scale | The needle must come down from the top edge of the image; move to a frame where it does. |
 | Soaking tab: **no evaporation correction** | Record and analyse a drop on glass, then *Use as glass reference* (section 5). |
 | The table or plot is cut off | Drag the divider between the image and the right-hand panel (or between table and plot) to make it wider. |
-| A video does not open | Recordings from LibreDrop always open; other formats need ffmpeg installed. |
+| A video does not open | Recordings from LibreDrop always open; other formats need ffmpeg installed, and so do Matroska files with several frames to a block (laced) or a video track numbered above 127. Without ffmpeg LibreDrop says that the frames cannot be read. |
+| A baseline set by hand on a turned picture before 0.3.8 | It was kept in the picture as stored; it is turned with the picture when the picture is opened. A line that is then steeper than 20° (a picture that was shown on its side) is dropped: set it again. |
 | Analysis of a long video is slow | Set *Measure* to 1 in 2 or more, and press *Analyse*. |
 
 LibreDrop is free and open source (MIT licence): <https://github.com/ohlincha/libredrop>. Report problems there.
