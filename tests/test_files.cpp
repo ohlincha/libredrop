@@ -1,5 +1,6 @@
 // Reading and writing files: synthetic videos (Matroska and AVI built byte by byte, a rotated MP4 from ffmpeg),
 // pictures, the video table in other encodings, line ends and separators, the project folder and the usage log.
+#include <limits>
 #include <QDir>
 #include <QFile>
 #include <QImage>
@@ -214,6 +215,28 @@ private slots:
         QProcess p;   // and ffmpeg reads it, too
         p.start(ffmpegProgram(), {"-v", "error", "-i", path, "-f", "null", "-"});
         if (p.waitForFinished(30000) && p.exitStatus() == QProcess::NormalExit) QCOMPARE(p.exitCode(), 0);
+    }
+
+    // a step so large that step times the batch size does not fit in an int: the first frame, then the end (no wrap, no loop)
+    void hugeStep() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("rec.mkv");
+        MjpegWriter w;
+        QVERIFY(w.open(path, 64, 32));
+        for (int i = 0; i < 20; ++i) QVERIFY(w.add(encodeJpeg(pattern(64, 32, i), 90), 0.1 * i));
+        QVERIFY(w.finish());
+        const VideoInfo info = probeVideo(path);
+        QVERIFY2(info.error.isEmpty(), qPrintable(info.error));
+        for (int step : {268435456, std::numeric_limits<int>::max(), 7}) {
+            std::vector<int> seen;
+            QString err;
+            QVERIFY(readFrames(path, info, step, 2, 19, [&](int i, const GrayImage&) {
+                seen.push_back(i);
+                return seen.size() < 100;
+            }, &err));
+            const std::vector<int> want = step == 7 ? std::vector<int>{2, 9, 16} : std::vector<int>{2};
+            QVERIFY(seen == want);
+        }
     }
 
     // AVI: a zero-length frame chunk is a dropped frame, it still takes its time

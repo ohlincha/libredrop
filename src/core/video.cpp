@@ -242,11 +242,11 @@ bool readFrames(const QString& path, const VideoInfo& info, int step, int first,
         MjpegReader r;
         if (!r.open(path, error)) return false;
         const int batch = batchSize();
-        const int end = std::min(last, r.frames() - 1);
-        for (int i0 = std::max(0, first); i0 <= end; i0 += batch * step) {
+        const qint64 end = std::min(last, r.frames() - 1);   // 64-bit: i + step never wraps, whatever step is
+        for (qint64 i0 = std::max(0, first); i0 <= end; i0 += qint64(batch) * step) {
             std::vector<int> idx;
             std::vector<QByteArray> data;
-            for (int i = i0; i <= end && int(idx.size()) < batch; i += step) idx.push_back(i), data.push_back(r.jpeg(i));
+            for (qint64 i = i0; i <= end && int(idx.size()) < batch; i += step) idx.push_back(int(i)), data.push_back(r.jpeg(int(i)));
             std::vector<GrayImage> ims = parallelMap(data, [](const QByteArray& d) {
                 QImage q;
                 return q.loadFromData(d, "JPG") ? fromQImage(q) : GrayImage{};
@@ -281,7 +281,7 @@ bool readFrames(const QString& path, const VideoInfo& info, int step, int first,
             const auto* src = reinterpret_cast<const unsigned char*>(buf.constData());
             for (qint64 i = 0; i < frameBytes; ++i) im.px[std::size_t(i)] = src[i];
             buf.remove(0, frameBytes);
-            if (!f(first + k * step, im)) {
+            if (!f(int(first + qint64(k) * step), im)) {
                 stopped = true;
                 break;
             }
