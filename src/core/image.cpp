@@ -1,7 +1,9 @@
 #include "image.h"
 
+#include <QFile>
 #include <QImage>
 #include <QImageReader>
+#include <QTransform>
 #include <algorithm>
 #include <cmath>
 
@@ -81,13 +83,114 @@ QImage toQImage(const GrayImage& g) {
     return im;
 }
 
+namespace {
+// The orientation tag (0x0112) in the first directory of a TIFF-structured EXIF block; 1 if it isn't there.
+int tiffOrientation(const QByteArray& t) {
+    if (t.size() < 8) return 1;
+    const bool le = t.startsWith(QByteArray("II*\0", 4));   // little-endian, else big-endian
+    if (!le && !t.startsWith(QByteArray("MM\0*", 4))) return 1;
+    auto u16 = [&](qint64 i) -> unsigned {
+        const auto* b = reinterpret_cast<const unsigned char*>(t.constData()) + i;
+        return le ? b[0] | b[1] << 8 : b[0] << 8 | b[1];
+    };
+    auto u32 = [&](qint64 i) -> quint32 { return le ? u16(i) | quint32(u16(i + 2)) << 16 : quint32(u16(i)) << 16 | u16(i + 2); };
+    const qint64 ifd = u32(4);
+    if (ifd < 8 || ifd + 2 > t.size()) return 1;
+    const unsigned n = u16(ifd);
+    for (unsigned k = 0; k < n; ++k) {
+        const qint64 e = ifd + 2 + 12 * qint64(k);
+        if (e + 12 > t.size()) break;
+        if (u16(e) == 0x0112 && u16(e + 2) == 3 && u32(e + 4) >= 1) {
+            const unsigned o = u16(e + 8);
+            return o >= 1 && o <= 8 ? int(o) : 1;
+        }
+    }
+    return 1;
+}
+int exifBlockOrientation(const QByteArray& b) {   // with or without the "Exif\0\0" prefix
+    return tiffOrientation(b.startsWith(QByteArray("Exif\0\0", 6)) ? b.mid(6) : b);
+}
+
+// JPEG: every APP1 segment before the image data, the first one holding EXIF counts (XMP may come first).
+int jpegOrientation(QFile& f) {
+    qint64 pos = 2;
+    while (true) {
+        f.seek(pos);
+        QByteArray m = f.read(4);
+        if (m.size() < 4 || uchar(m[0]) != 0xFF) return 1;
+        const uchar kind = uchar(m[1]);
+        if (kind == 0xFF) { ++pos; continue; }   // fill byte
+        if (kind == 0xDA || kind == 0xD9) return 1;   // image data or the end: no EXIF before it
+        if (kind == 0x01 || (kind >= 0xD0 && kind <= 0xD7)) { pos += 2; continue; }   // markers without a length
+        const int len = uchar(m[2]) << 8 | uchar(m[3]);
+        if (len < 2) return 1;
+        if (kind == 0xE1) {
+            const QByteArray seg = f.read(len - 2);
+            if (seg.startsWith(QByteArray("Exif\0\0", 6))) return tiffOrientation(seg.mid(6));
+        }
+        pos += 2 + len;
+    }
+}
+
+// PNG: the eXIf chunk (before or after the image data).
+int pngOrientation(QFile& f) {
+    qint64 pos = 8;
+    while (true) {
+        f.seek(pos);
+        const QByteArray h = f.read(8);
+        if (h.size() < 8) return 1;
+        const quint32 len = quint32(uchar(h[0])) << 24 | uchar(h[1]) << 16 | uchar(h[2]) << 8 | uchar(h[3]);
+        const QByteArray type = h.mid(4, 4);
+        if (type == "eXIf") return len <= 1u << 24 ? exifBlockOrientation(f.read(len)) : 1;
+        if (type == "IEND") return 1;
+        pos += 12 + qint64(len);
+    }
+}
+
+// WebP: the EXIF chunk of the RIFF file.
+int webpOrientation(QFile& f) {
+    qint64 pos = 12;
+    while (true) {
+        f.seek(pos);
+        const QByteArray h = f.read(8);
+        if (h.size() < 8) return 1;
+        const quint32 len = uchar(h[4]) | uchar(h[5]) << 8 | uchar(h[6]) << 16 | quint32(uchar(h[7])) << 24;
+        if (h.left(4) == "EXIF") return len <= 1u << 24 ? exifBlockOrientation(f.read(len)) : 1;
+        pos += 8 + qint64(len) + (len & 1);
+    }
+}
+
+// The orientation read here for JPEG, PNG and WebP (Qt reads only the first APP1 of a JPEG, and none in PNG or WebP);
+// 0: another format, left to Qt (TIFF: its own orientation tag).
+int ownOrientation(const QString& path) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return 0;
+    const QByteArray head = f.read(12);
+    if (head.startsWith("\xFF\xD8")) return jpegOrientation(f);
+    if (head.startsWith("\x89PNG\r\n\x1A\n")) return pngOrientation(f);
+    if (head.startsWith("RIFF") && head.mid(8, 4) == "WEBP") return webpOrientation(f);
+    return 0;
+}
+}  // namespace
+
 QImage readPicture(const QString& path) {
     QImageReader r(path);
-    r.setAutoTransform(true);
-    return r.read();
+    const int o = ownOrientation(path);
+    r.setAutoTransform(o == 0);   // (JPEG, PNG, WebP: turned here, as the tag read above says)
+    QImage im = r.read();
+    if (im.isNull() || o <= 1) return im;
+    const bool quarter = o >= 5;
+    if (quarter) im = im.transformed(QTransform().rotate(90));   // a quarter turn clockwise (6), then mirrored for 5, 7, 8
+    switch (o) {
+    case 2: case 5: return im.mirrored(true, false);
+    case 3: case 8: return im.mirrored(true, true);
+    case 4: case 7: return im.mirrored(false, true);
+    default: return im;
+    }
 }
 
 int pictureOrientation(const QString& path) {
+    if (const int o = ownOrientation(path); o > 0) return o;
     if (QImageReader::imageFormat(path).isEmpty()) return 1;
     switch (QImageReader(path).transformation()) {   // Qt's names for the eight EXIF orientations
     case QImageIOHandler::TransformationMirror: return 2;

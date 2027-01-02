@@ -454,8 +454,16 @@ private slots:
     }
 
     // Pictures with an EXIF orientation, all eight (four mirrored): used turned as the tag says. A drawn drop with
-    // different angles at its two sides and a tilted surface, so that a wrong turn or mirror is seen.
+    // different angles at its two sides and a tilted surface, so that a wrong turn or mirror is seen. JPEG (also with
+    // an XMP segment before the EXIF one), PNG (eXIf chunk) and WebP (EXIF chunk).
+    void picturesTurnedByExif_data() {
+        QTest::addColumn<QByteArray>("format");
+        for (const char* f : {"jpg", "jpg-xmp", "png", "webp"}) QTest::newRow(f) << QByteArray(f);
+    }
     void picturesTurnedByExif() {
+        QFETCH(QByteArray, format);
+        if (format == "webp" && !QImageWriter::supportedImageFormats().contains("webp")) QSKIP("no WebP writer in this Qt");
+        const QString ext = QString::fromLatin1(format.left(format.indexOf('-') < 0 ? format.size() : format.indexOf('-')));
         QTemporaryDir dir;
         KnownDrop d;
         d.left = 60, d.right = 80, d.tilt = 2, d.width = 480, d.height = 360, d.x0 = 230.3, d.baseY = 270.4, d.half = 80;
@@ -464,8 +472,8 @@ private slots:
         o.minPoints = 1, o.minDuration = 0;
         double left0 = 0, right0 = 0, tilt0 = 0;
         for (int orient = 1; orient <= 8; ++orient) {
-            const QString path = dir.filePath(QStringLiteral("o%1.jpg").arg(orient));
-            QVERIFY(writeOriented(path, shown, orient));
+            const QString path = dir.filePath(QStringLiteral("o%1.%2").arg(orient).arg(ext));
+            QVERIFY(writeOriented(path, shown, orient, format));
             QCOMPARE(pictureOrientation(path), orient);
             QCOMPARE(pictureSize(path), QSize(shown.w, shown.h));
             QCOMPARE(QImageReader(path).size(), orient >= 5 ? QSize(shown.h, shown.w) : QSize(shown.w, shown.h));   // (stored)
@@ -488,6 +496,19 @@ private slots:
             QVERIFY(std::abs(m->left - left0) < 1 && std::abs(m->right - right0) < 1 && std::abs(tilt - tilt0) < 0.2);
         }
         QCOMPARE(pictureOrientation(dir.filePath("none.jpg")), 1);   // (no file)
+    }
+    // the orientation tag of a WebP file is read (EXIF chunk), also where this Qt has no WebP writer to test the pixels
+    void webpOrientationTag() {
+        QTemporaryDir dir;
+        const QByteArray oneByOne("RIFF\x1A\x00\x00\x00WEBPVP8L\x0D\x00\x00\x00\x2F\x00\x00\x00\x10\x07\x10\x11\x11\x88\x88\xFE\x07\x00", 34);
+        for (int orient = 1; orient <= 8; ++orient) {
+            const QString path = dir.filePath(QStringLiteral("o%1.webp").arg(orient));
+            const QByteArray data = webpWithExif(oneByOne, orient, 1, 1);
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly) && f.write(data) == data.size());
+            f.close();
+            QCOMPARE(pictureOrientation(path), orient);
+        }
     }
     // the video table: save, read back: the same series (volume not fitted stays "none", not 0)
     void tableRoundTrip() {
