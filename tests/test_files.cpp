@@ -17,6 +17,8 @@
 #include "core/report.h"
 #include "core/usage.h"
 #include "core/video.h"
+#include "exif.h"
+#include "known.h"
 
 using namespace ld;
 
@@ -428,18 +430,42 @@ private slots:
         QVERIFY2(r.error.contains(QStringLiteral("size")), qPrintable(r.error));
     }
 
-    // a JPEG with an EXIF orientation: the size the window takes and the picture measured agree
-    void pictureOrientation() {
+    // Pictures with an EXIF orientation, all eight (four mirrored): used turned as the tag says. A drawn drop with
+    // different angles at its two sides and a tilted surface, so that a wrong turn or mirror is seen.
+    void picturesTurnedByExif() {
         QTemporaryDir dir;
-        const QString path = dir.filePath("turned.jpg");
-        QImageWriter w(path, "jpeg");
-        w.setTransformation(QImageIOHandler::TransformationRotate90);
-        QVERIFY(w.write(toQImage(pattern(64, 32, 1))));
-        const QSize reader = QImageReader(path).size(), image = QImage(path).size();
-        qInfo() << "EXIF rotated: QImageReader" << reader << "QImage" << image;
-        QCOMPARE(reader, image);
+        KnownDrop d;
+        d.left = 60, d.right = 80, d.tilt = 2, d.width = 480, d.height = 360, d.x0 = 230.3, d.baseY = 270.4, d.half = 80;
+        const GrayImage shown = draw(d);
+        VideoOptions o;
+        o.minPoints = 1, o.minDuration = 0;
+        double left0 = 0, right0 = 0, tilt0 = 0;
+        for (int orient = 1; orient <= 8; ++orient) {
+            const QString path = dir.filePath(QStringLiteral("o%1.jpg").arg(orient));
+            QVERIFY(writeOriented(path, shown, orient));
+            QCOMPARE(pictureOrientation(path), orient);
+            QCOMPARE(pictureSize(path), QSize(shown.w, shown.h));
+            QCOMPARE(QImageReader(path).size(), orient >= 5 ? QSize(shown.h, shown.w) : QSize(shown.w, shown.h));   // (stored)
+            const GrayImage g = fromQImage(readPicture(path));
+            QCOMPARE(g.w, shown.w);
+            QCOMPARE(g.h, shown.h);
+            double diff = 0;
+            for (std::size_t i = 0; i < g.px.size(); ++i) diff += std::abs(g.px[i] - shown.px[i]);
+            QVERIFY2(diff / double(g.px.size()) < 3, qPrintable(QStringLiteral("orientation %1: mean difference %2").arg(orient).arg(diff / double(g.px.size()))));
+            const VideoResult r = analyzeImages({path}, o);
+            QVERIFY2(r.ok && !r.tracks.empty(), qPrintable(r.error));
+            const AngleResult* m = r.tracks[0].points[0].drop.a.method(QStringLiteral("tangent"));   // (each side its own)
+            QVERIFY(m && m->ok);
+            const double tilt = r.surface.angle * 180 / M_PI;
+            qInfo() << "orientation" << orient << "left" << m->left << "right" << m->right << "tilt" << tilt;
+            if (orient == 1) {
+                left0 = m->left, right0 = m->right, tilt0 = tilt;
+                QVERIFY(left0 < 70 && right0 > 70 && tilt0 > 1);
+            }
+            QVERIFY(std::abs(m->left - left0) < 1 && std::abs(m->right - right0) < 1 && std::abs(tilt - tilt0) < 0.2);
+        }
+        QCOMPARE(pictureOrientation(dir.filePath("none.jpg")), 1);   // (no file)
     }
-
     // the video table: save, read back: the same series (volume not fitted stays "none", not 0)
     void tableRoundTrip() {
         const VideoResult r = fiveFrames();

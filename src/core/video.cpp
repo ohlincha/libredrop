@@ -514,7 +514,7 @@ VideoResult analyzeImages(const QStringList& files, const VideoOptions& opt, con
     std::vector<Scene> found;
     std::vector<GrayImage> images;
     for (const QString& f : files) {
-        const QImage img(f);
+        const QImage img = readPicture(f);   // turned as its EXIF orientation says
         if (img.isNull()) {
             VideoResult r;
             r.error = QStringLiteral("cannot read %1").arg(f);

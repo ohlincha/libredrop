@@ -628,7 +628,7 @@ void MainWindow::scaleFromNeedle() {
     if (path_.isEmpty() || info_.w <= 0 || !(mm > 0)) return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
     double px;
-    if (isImage_) px = needleWidthPx(ld::fromQImage(QImage(path_)), info_.h / 2);
+    if (isImage_) px = needleWidthPx(ld::fromQImage(ld::readPicture(path_)), info_.h / 2);
     else px = needleWidthInVideo(path_, info_);
     QApplication::restoreOverrideCursor();
     if (!std::isfinite(px)) {
@@ -1093,8 +1093,8 @@ void MainWindow::openFile(const QString& path) {
     isImage_ = !QImageReader::imageFormat(path).isEmpty();
     info_ = {};
     if (isImage_) {
-        const QImageReader r(path);
-        info_.w = r.size().width(), info_.h = r.size().height();
+        const QSize shown = ld::pictureSize(path);   // turned as its EXIF orientation says
+        info_.w = shown.width(), info_.h = shown.height();
         info_.times = {0.0};
     } else {
         QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -1149,15 +1149,23 @@ QString MainWindow::baselineKey(const QString& path) {
 }
 
 std::optional<std::pair<QPointF, QPointF>> MainWindow::savedBaseline(const QString& path, int w, int h) {
+    // "ax ay bx by" in the frame as shown; "shown" after them marks a turned picture's line as saved since 0.3.8.
+    // A picture with an EXIF orientation whose line has no mark was saved in the picture as stored: turned here.
     const QStringList v = QSettings().value(baselineKey(path)).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    if (v.size() != 4) return std::nullopt;
+    if (v.size() != 4 && !(v.size() == 5 && v[4] == QLatin1String("shown"))) return std::nullopt;
     double c[4];
     for (int i = 0; i < 4; ++i) {
         bool ok = false;
         c[i] = v[i].toDouble(&ok);
         if (!ok || !std::isfinite(c[i]) || c[i] < 0) return std::nullopt;
     }
-    const QPointF a(c[0], c[1]), b(c[2], c[3]);
+    QPointF a(c[0], c[1]), b(c[2], c[3]);
+    if (const int o = ld::pictureOrientation(path); o != 1 && v.size() == 4) {
+        const QSize raw = QImageReader(path).size();
+        if (a.x() > raw.width() - 1 || b.x() > raw.width() - 1 || a.y() > raw.height() - 1 || b.y() > raw.height() - 1) return std::nullopt;
+        a = ld::storedToShown(a, o, raw), b = ld::storedToShown(b, o, raw);
+        if (b.x() < a.x()) std::swap(a, b);   // (mirrored: the ends left to right again)
+    }
     if (w > 0 && (a.x() > w - 1 || b.x() > w - 1)) return std::nullopt;   // another file under that name
     if (h > 0 && (a.y() > h - 1 || b.y() > h - 1)) return std::nullopt;
     if (!FrameView::baselineOk(a, b)) return std::nullopt;
@@ -1200,7 +1208,8 @@ void MainWindow::baselineEdited(const ld::Baseline& b) {
     const QPointF a = view_->baselineA(), e = view_->baselineB();
     if (!path_.isEmpty())
         QSettings().setValue(baselineKey(path_), QStringLiteral("%1 %2 %3 %4").arg(a.x(), 0, 'f', 2).arg(a.y(), 0, 'f', 2)
-                                                .arg(e.x(), 0, 'f', 2).arg(e.y(), 0, 'f', 2));
+                                                .arg(e.x(), 0, 'f', 2).arg(e.y(), 0, 'f', 2) +
+                                                (isImage_ && ld::pictureOrientation(path_) != 1 ? QStringLiteral(" shown") : QString()));
     requestAnalyse();
 }
 
@@ -1640,8 +1649,7 @@ void MainWindow::showFrame(int index) {
         QString err;
         QImage shown;
         if (image) {
-            const QImage q(path);
-            g = ld::fromQImage(q);
+            g = ld::fromQImage(ld::readPicture(path));
         } else if (!ld::readFrameAt(path, info, index, &g, &err)) {
             g = {};
         }

@@ -392,7 +392,7 @@ int main(int argc, char** argv) {
             for (const ld::Check& c : r.checks) out(QStringLiteral("  ") + c.message);
         };
         const QString path = a.value(1);
-        const QImage img(path);
+        const QImage img = ld::readPicture(path);
         if (!img.isNull()) {
             run(ld::fromQImage(img), path);
             return 0;
@@ -430,7 +430,12 @@ int main(int argc, char** argv) {
                 ++i;
                 continue;
             }
-            const QImage img(a[i]);
+            const QImage img = ld::readPicture(a[i]);   // turned as its EXIF orientation says
+            if (img.isNull()) {
+                out(a[i] + QStringLiteral(": cannot read"));
+                rc = 1;
+                continue;
+            }
             const ld::Scene sc = ld::analyzeScene(ld::fromQImage(img), so);
             if (sc.noDrop || !sc.doubt.isEmpty()) {
                 ld::Landing none;
@@ -486,7 +491,7 @@ int main(int argc, char** argv) {
             ++i;
             continue;
         }
-        const QImage img(a[i]);
+        const QImage img = ld::readPicture(a[i]);   // turned as its EXIF orientation says
         if (img.isNull()) {
             out(a[i] + QStringLiteral(": cannot read"));
             rc = 1;

@@ -12,9 +12,12 @@
 #include "core/scene.h"
 #include "core/video.h"
 #include "known.h"
+#include "exif.h"
 
 #include <QCoreApplication>
 #include <QBuffer>
+#include <QCryptographicHash>
+#include <QFileInfo>
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QLabel>
@@ -372,6 +375,40 @@ private slots:
         QVERIFY(seen >= 20);
         QVERIFY(good(again, "stop") && good(again, "baseline auto"));
         drive(again, "stop");
+    }
+    // A picture stored turned, with an EXIF orientation: shown and measured turned. The baseline set by hand is kept in
+    // the picture as shown; one kept by an earlier version (in the picture as stored) is turned when it is opened.
+    void aTurnedPicture() {
+        qputenv("LIBREDROP_REMOTE", "tp-" + QByteArray::number(QCoreApplication::applicationPid()));
+        KnownDrop d;
+        d.left = 60, d.right = 80, d.tilt = 2, d.width = 480, d.height = 360, d.x0 = 230.3, d.baseY = 270.4, d.half = 80;
+        const QString path = dir_.filePath("turned.jpg");
+        QVERIFY(writeOriented(path, draw(d), 6));   // a quarter turn: stored 360 x 480
+        QVERIFY(writeOriented(dir_.filePath("upright.jpg"), draw(d), 1));
+        const QString key = "baselineFor/" + QString::fromLatin1(QCryptographicHash::hash(QFileInfo(path).absoluteFilePath().toUtf8(), QCryptographicHash::Md5).toHex());
+        // as an earlier version kept it: (20, 300) and (460, 305) as shown are (300, 459) and (305, 19) as stored
+        QSettings().setValue(key, "300.00 459.00 305.00 19.00");
+        MainWindow w;
+        w.show();
+        const auto drive = [&](const QString& line) {
+            QStringList a = line.split(' ');
+            const QString c = a.takeFirst();
+            return w.remote()->handle({{"cmd", c}, {"args", QJsonArray::fromStringList(a)}, {"cwd", dir_.path()}});
+        };
+        auto* view = w.findChild<FrameView*>();
+        QVERIFY(view);
+        const auto near = [](QPointF p, QPointF q) { return std::abs(p.x() - q.x()) < 0.01 && std::abs(p.y() - q.y()) < 0.01; };
+        QVERIFY(drive("open turned.jpg")["ok"].toBool() && drive("wait 60")["ok"].toBool());
+        QVERIFY(drive("baseline")["by_hand"].toBool());
+        QVERIFY2(near(view->baselineA(), {20, 300}) && near(view->baselineB(), {460, 305}), qPrintable(QStringLiteral("%1 %2 %3 %4").arg(view->baselineA().x()).arg(view->baselineA().y()).arg(view->baselineB().x()).arg(view->baselineB().y())));
+        QVERIFY(drive("baseline auto")["ok"].toBool() && drive("wait 60")["ok"].toBool());
+        const QJsonObject found = drive("baseline");
+        QVERIFY2(found["found"].toBool() && std::abs(found["tilt_deg"].toDouble() - 2) < 0.3, qPrintable(QJsonDocument(found).toJson()));
+        QVERIFY(drive("baseline 20 270 460 285")["ok"].toBool() && drive("wait 60")["ok"].toBool());
+        QCOMPARE(QSettings().value(key).toString(), QStringLiteral("20.00 270.00 460.00 285.00 shown"));
+        QVERIFY(drive("open upright.jpg")["ok"].toBool() && drive("wait 60")["ok"].toBool());
+        QVERIFY(drive("open turned.jpg")["ok"].toBool() && drive("wait 60")["ok"].toBool());
+        QVERIFY(near(view->baselineA(), {20, 270}) && near(view->baselineB(), {460, 285}));
     }
     // A drop cut off at the top is not the needle: the scale is not taken from it.
     void aCutDropIsNoNeedle() {

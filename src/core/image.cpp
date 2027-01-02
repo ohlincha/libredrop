@@ -1,6 +1,7 @@
 #include "image.h"
 
 #include <QImage>
+#include <QImageReader>
 #include <algorithm>
 #include <cmath>
 
@@ -78,6 +79,45 @@ QImage toQImage(const GrayImage& g) {
         for (int x = 0; x < g.w; ++x) line[x] = uchar(std::clamp(std::lround(g.at(x, y)), 0L, 255L));
     }
     return im;
+}
+
+QImage readPicture(const QString& path) {
+    QImageReader r(path);
+    r.setAutoTransform(true);
+    return r.read();
+}
+
+int pictureOrientation(const QString& path) {
+    if (QImageReader::imageFormat(path).isEmpty()) return 1;
+    switch (QImageReader(path).transformation()) {   // Qt's names for the eight EXIF orientations
+    case QImageIOHandler::TransformationMirror: return 2;
+    case QImageIOHandler::TransformationRotate180: return 3;
+    case QImageIOHandler::TransformationFlip: return 4;
+    case QImageIOHandler::TransformationFlipAndRotate90: return 5;
+    case QImageIOHandler::TransformationRotate90: return 6;
+    case QImageIOHandler::TransformationMirrorAndRotate90: return 7;
+    case QImageIOHandler::TransformationRotate270: return 8;
+    default: return 1;
+    }
+}
+
+QSize pictureSize(const QString& path) {
+    const QSize s = QImageReader(path).size();
+    return pictureOrientation(path) >= 5 ? s.transposed() : s;
+}
+
+QPointF storedToShown(QPointF p, int o, QSize raw) {
+    const double x = p.x(), y = p.y(), W1 = raw.width() - 1, H1 = raw.height() - 1;   // (pixel centres at integers)
+    switch (o) {
+    case 2: return {W1 - x, y};        // mirrored left to right
+    case 3: return {W1 - x, H1 - y};   // half a turn
+    case 4: return {x, H1 - y};        // mirrored top to bottom
+    case 5: return {y, x};             // mirrored along the diagonal from the top left
+    case 6: return {H1 - y, x};        // a quarter turn clockwise
+    case 7: return {H1 - y, W1 - x};   // mirrored along the other diagonal
+    case 8: return {y, W1 - x};        // a quarter turn anticlockwise
+    default: return p;
+    }
 }
 
 void synthGeometry(const SynthDrop& d, double* heightPx, double* baseHalfWidthPx, double* volumePx3) {

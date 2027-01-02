@@ -1,6 +1,9 @@
 #pragma once
 // Grey-scale image (0–255 floats, row-major, pixel centres at integer coordinates) and the synthetic drop
 // images used by the tests: a backlit drop of known contact angle and Bond number on a dark substrate.
+#include <QPointF>
+#include <QSize>
+#include <QString>
 #include <cstdint>
 #include <vector>
 
@@ -23,6 +26,15 @@ GrayImage crop(const GrayImage& im, int x0, int y0, int w, int h);
 GrayImage gaussianBlur(const GrayImage& im, double sigma);
 GrayImage fromQImage(const QImage& im);    // luminance
 QImage toQImage(const GrayImage& im);
+
+// Picture files are used as they are meant to be seen: turned and mirrored as their EXIF orientation says (in the
+// window, the CLI and the analysis alike). All pixel coordinates (baseline set by hand, contact points, tables) are
+// in this turned frame. exifOrientation: 1 (as stored) to 8, as the EXIF standard numbers them.
+QImage readPicture(const QString& path);       // null if it cannot be read
+QSize pictureSize(const QString& path);        // as shown (width and height swapped for a quarter turn)
+int pictureOrientation(const QString& path);   // 1 to 8; 1 also for pictures without the tag and for videos
+// A point in the picture as stored (raw size rawSize) to the same point in the picture as shown.
+QPointF storedToShown(QPointF p, int exifOrientation, QSize rawSize);
 
 struct SynthDrop {
     double thetaDeg = 90;          // contact angle
