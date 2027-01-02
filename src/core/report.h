@@ -48,7 +48,10 @@ struct SeriesSet {
     QString lenUnit = QStringLiteral("px"), volUnit = QStringLiteral("px3");
 };
 SeriesSet seriesOf(const VideoResult& r, const Units& u);
-// Reads a table written by tracksCsv; false (and *error) if it is not one.
+// Text of a file: UTF-8 or UTF-16 (with or without a BOM), else Latin-1.
+QString textOf(const QByteArray& bytes);
+// Reads a table written by tracksCsv (also saved again with semicolons or tabs, decimal commas, other line ends);
+// false (and *error) if it is not one.
 bool readTracksCsv(const QString& text, SeriesSet* out, QString* error);
 // Keeps the drops whose ids are listed (all if the list is empty).
 void selectDrops(SeriesSet* s, const QList<int>& ids);

@@ -303,7 +303,7 @@ int main(int argc, char** argv) {
         }
         ld::SeriesSet set;
         QString err;
-        if (!ld::readTracksCsv(QString::fromUtf8(f.readAll()), &set, &err)) {
+        if (!ld::readTracksCsv(ld::textOf(f.readAll()), &set, &err)) {
             out(err);
             return 1;
         }

@@ -2,6 +2,7 @@
 
 #include <QPainter>
 #include <QPainterPath>
+#include <QStringConverter>
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
@@ -138,13 +139,60 @@ SeriesSet seriesOf(const VideoResult& r, const Units& u) {
     return s;
 }
 
-bool readTracksCsv(const QString& text, SeriesSet* out, QString* error) {
+QString textOf(const QByteArray& b) {
+    auto decode = [&](QStringConverter::Encoding e) { return QStringDecoder(e)(b); };   // (a BOM is skipped)
+    if (b.startsWith("\xEF\xBB\xBF")) return decode(QStringConverter::Utf8);
+    if (b.startsWith("\xFF\xFE")) return decode(QStringConverter::Utf16LE);
+    if (b.startsWith("\xFE\xFF")) return decode(QStringConverter::Utf16BE);
+    // UTF-16 without a BOM: text of mostly ASCII has zero bytes on one side
+    qsizetype zeroEven = 0, zeroOdd = 0;
+    const qsizetype n = std::min<qsizetype>(b.size(), 4096) & ~qsizetype(1);
+    for (qsizetype i = 0; i < n; i += 2) zeroEven += b[i] == 0, zeroOdd += b[i + 1] == 0;
+    if (n >= 4 && zeroOdd > n / 4 && zeroEven <= n / 16) return decode(QStringConverter::Utf16LE);
+    if (n >= 4 && zeroEven > n / 4 && zeroOdd <= n / 16) return decode(QStringConverter::Utf16BE);
+    QStringDecoder utf8(QStringConverter::Utf8);
+    const QString s = utf8(b);
+    return utf8.hasError() ? QString::fromLatin1(b) : s;
+}
+
+namespace {
+// One line of a table: cells split at sep, "quoted" cells may hold it
+QStringList cells(const QString& line, QChar sep) {
+    QStringList out;
+    QString cur;
+    bool quoted = false;
+    for (qsizetype i = 0; i < line.size(); ++i) {
+        const QChar c = line[i];
+        if (quoted) {
+            if (c == QLatin1Char('"') && i + 1 < line.size() && line[i + 1] == QLatin1Char('"')) cur += c, ++i;
+            else if (c == QLatin1Char('"')) quoted = false;
+            else cur += c;
+        } else if (c == QLatin1Char('"')) quoted = true;
+        else if (c == sep) out << cur, cur.clear();
+        else cur += c;
+    }
+    return out << cur;
+}
+}  // namespace
+
+bool readTracksCsv(const QString& textIn, SeriesSet* out, QString* error) {
+    QString text = textIn;
+    if (text.startsWith(QChar(0xFEFF))) text.remove(0, 1);
+    text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(QLatin1Char('\r'), QLatin1Char('\n'));   // any line ends
     const QStringList lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     if (lines.isEmpty()) {
         *error = QStringLiteral("empty table");
         return false;
     }
-    const QStringList head = lines[0].trimmed().split(QLatin1Char(','));
+    // as written: commas; saved again by a spreadsheet: semicolons or tabs, then perhaps with decimal commas
+    QChar sep = QLatin1Char(',');
+    for (QChar c : {QLatin1Char(','), QLatin1Char(';'), QLatin1Char('\t')})
+        if (cells(lines[0].trimmed(), c).contains(QStringLiteral("time_s"))) {
+            sep = c;
+            break;
+        }
+    const bool decimalComma = sep != QLatin1Char(',');
+    const QStringList head = cells(lines[0].trimmed(), sep);
     auto col = [&](const QString& prefix) {
         for (int i = 0; i < head.size(); ++i)
             if (head[i] == prefix || head[i].startsWith(prefix + QLatin1Char('_'))) return i;
@@ -161,13 +209,13 @@ bool readTracksCsv(const QString& text, SeriesSet* out, QString* error) {
     s.volUnit = head[cVol].section(QLatin1Char('_'), 1);
     const int cLeft = col("tangent_left"), cRight = col("tangent_right"),
               cHeight = int(head.indexOf(QStringLiteral("height_") + s.lenUnit));   // (not height_width)
-    auto val = [](const QStringList& f, int i) {
+    auto val = [&](const QStringList& f, int i) {
         bool ok = false;
-        const double v = i >= 0 && i < f.size() ? f[i].toDouble(&ok) : kNaN;
+        const double v = i >= 0 && i < f.size() ? (decimalComma ? QString(f[i]).replace(QLatin1Char(','), QLatin1Char('.')) : f[i]).trimmed().toDouble(&ok) : kNaN;
         return ok ? v : kNaN;
     };
     for (int li = 1; li < lines.size(); ++li) {
-        const QStringList f = lines[li].trimmed().split(QLatin1Char(','));
+        const QStringList f = cells(sep == QLatin1Char('\t') ? lines[li] : lines[li].trimmed(), sep);   // (empty cells at the end kept)
         if (f.size() < head.size() - 1) continue;
         const int id = f[cDrop].toInt();
         if (id < 1) continue;   // (a recording without a measured drop: times and outcome only)
@@ -182,7 +230,8 @@ bool readTracksCsv(const QString& text, SeriesSet* out, QString* error) {
         it->t.push_back(val(f, cT));
         it->angle.push_back(ok ? val(f, cAngle) : kNaN);
         it->base.push_back(ok ? val(f, cBase) : kNaN);
-        it->volume.push_back(ok ? val(f, cVol) : kNaN);
+        const double vol = ok ? val(f, cVol) : kNaN;
+        it->volume.push_back(vol > 0 ? vol : kNaN);   // (0: not fitted, as in seriesOf)
         it->left.push_back(ok ? val(f, cLeft) : kNaN);
         it->right.push_back(ok ? val(f, cRight) : kNaN);
         it->height.push_back(ok ? val(f, cHeight) : kNaN);
