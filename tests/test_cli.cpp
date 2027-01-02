@@ -22,6 +22,9 @@ class TestCli : public QObject {
         QProcess p;
         p.setProcessChannelMode(QProcess::MergedChannels);
         p.setWorkingDirectory(dir_.path());
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("QT_LOGGING_RULES"), QStringLiteral("qt.*=false"));   // Qt's own notes (fonts on macOS) are not the program's text
+        p.setProcessEnvironment(env);
         p.start(QStringLiteral(CLI_PROGRAM), args);
         if (!p.waitForFinished(120000)) return {-1, QStringLiteral("(still running after 2 min)")};
         return {p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1, QString::fromUtf8(p.readAll()).remove(QLatin1Char('\r'))};   // (Windows line ends)
