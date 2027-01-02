@@ -286,6 +286,10 @@ private slots:
         QCOMPARE(int(c.drops.size()), 1);
         QVERIFY(!c.drops.empty() && std::abs(c.drops[0].angle[0] - 60) < 1e-9);
     }
+    void latin1AtTheEnd() {   // a Latin-1 byte as the very last byte, no newline: kept
+        QCOMPARE(textOf(QByteArray("a\xE9")), QStringLiteral("a\u00E9"));
+        QCOMPARE(textOf(QByteArray("caf\xC3\xA9")), QStringLiteral("caf\u00E9"));   // UTF-8 stays UTF-8
+    }
     void asciiWithZerosLater() {   // zero bytes far into an ASCII table do not make it UTF-16
         QByteArray t = "drop,time_s,needle,ok,angle_deg,base_mm,volume_uL,message\n1,0,0,1,60,2,3,";
         if (t.size() & 1) t += 'x';

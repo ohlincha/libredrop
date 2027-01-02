@@ -1,5 +1,6 @@
 #include "mjpeg.h"
 
+#include <cctype>
 #include <QBuffer>
 #include <QImageReader>
 #include <QtEndian>
@@ -280,8 +281,8 @@ bool MjpegReader::openAvi(QString* error) {
                 if (c == "MJPG") mjpeg = true;
             } else if (cc == "avih" && frameTime == 0) {
                 frameTime = u32(data) * 1e-6;
-            } else if (bool num = false; cc.size() == 4 && (cc.endsWith("dc") || cc.endsWith("db")) && videoStream >= 0 &&
-                       cc.left(2).toInt(&num) == videoStream && num) {
+            } else if (cc.size() == 4 && (cc.endsWith("dc") || cc.endsWith("db")) && videoStream >= 0 && std::isdigit(uchar(cc[0])) &&
+                       std::isdigit(uchar(cc[1])) && cc.left(2).toInt() == videoStream) {
                 if (size > 0 && data + size <= end) {
                     index_.push_back({data, size});
                     times_.push_back(double(slot) * (frameTime > 0 ? frameTime : 1.0 / 30));

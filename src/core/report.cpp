@@ -154,9 +154,8 @@ QString textOf(const QByteArray& b) {
     for (qsizetype i = 0; i < n; i += 2) zeroEven += b[i] == 0, zeroOdd += b[i + 1] == 0;
     if (n >= 4 && zeroOdd > n / 4 && zeroEven <= n / 16) return decode(QStringConverter::Utf16LE);
     if (n >= 4 && zeroEven > n / 4 && zeroOdd <= n / 16) return decode(QStringConverter::Utf16BE);
-    QStringDecoder utf8(QStringConverter::Utf8);
-    const QString s = utf8(b);
-    return utf8.hasError() ? QString::fromLatin1(b) : s;
+    const QString s = QString::fromUtf8(b);   // valid UTF-8 comes back byte for byte; anything else (also a cut-off sequence at the end) is Latin-1
+    return s.toUtf8() == b ? s : QString::fromLatin1(b);
 }
 
 namespace {
